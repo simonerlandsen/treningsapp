@@ -95,6 +95,8 @@ h1, h2, h3, p {
 
 .body-canvas {
   display: block;
+  /* Horizontal drags turn the figure; the browser keeps vertical scrolling. */
+  touch-action: pan-y;
   width: 100%;
   height: 100%;
 }

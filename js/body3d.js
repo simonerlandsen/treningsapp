@@ -12,6 +12,9 @@ const CONTEXT_TISSUE = new THREE.Color(0xe4e0dc);
 const PRIMARY_HOT = new THREE.Color(0xe8101c);
 const SECONDARY_HOT = new THREE.Color(0xffc21a);
 const PARTICLE_HEIGHT = 7;
+const DRAG_RADIANS_PER_PIXEL = 0.022;
+const SPIN_FRICTION = 2.5;
+const IDLE_SECONDS = 2.5;
 const BACK_MUSCLES = new Set(['rearDelts', 'traps', 'upperBack', 'lats', 'lowerBack', 'glutes', 'hamstrings', 'calves', 'triceps']);
 
 // App muscle id → region nodes in models/muscles.glb.
@@ -152,7 +155,9 @@ export function createBodyView() {
 
   let mode = 'heatmap';
   let baseYaw = 0;
-  let dragYaw = 0;
+  // Rotation added by the finger, and the spin it keeps after a flick (radians per second).
+  let manualYaw = 0;
+  let spinVelocity = 0;
   let dragging = false;
   let lastInteraction = -Infinity;
   let container = null;
@@ -216,32 +221,55 @@ export function createBodyView() {
       material.emissive.lerp(targetColor.copy(hot).multiplyScalar(heat * 0.35 * pulse), blend);
     }
 
-    if (!dragging && time - lastInteraction > 2.5) {
-      dragYaw *= 1 - Math.min(1, delta * 1.5);
+    if (!dragging && spinVelocity) {
+      manualYaw += spinVelocity * delta;
+      spinVelocity *= Math.exp(-SPIN_FRICTION * delta);
+      if (Math.abs(spinVelocity) < 0.05) spinVelocity = 0;
+      lastInteraction = time;
+    }
+    if (!dragging && time - lastInteraction > IDLE_SECONDS) {
       if (mode === 'heatmap') baseYaw += delta * 0.35;
+      else {
+        // Turn back to the side that shows the muscles, without unwinding whole turns.
+        const wrappedYaw = Math.atan2(Math.sin(manualYaw), Math.cos(manualYaw));
+        pivot.rotation.y += wrappedYaw - manualYaw;
+        manualYaw = wrappedYaw * (1 - Math.min(1, delta * 1.5));
+      }
     }
     const sway = mode === 'highlight' ? Math.sin(time * 0.5) * 0.45 : 0;
-    pivot.rotation.y += (baseYaw + sway + dragYaw - pivot.rotation.y) * Math.min(1, delta * 3);
+    const targetYaw = baseYaw + sway + manualYaw;
+    // Follow the finger exactly; ease only the automatic turns.
+    if (dragging || spinVelocity) pivot.rotation.y = targetYaw;
+    else pivot.rotation.y += (targetYaw - pivot.rotation.y) * Math.min(1, delta * 3);
 
     animateStage(time, delta);
     composer.render(delta);
   }
 
-  let dragStartX = 0;
-  let dragStartYaw = 0;
+  let lastPointerX = 0;
+  let lastPointerTime = 0;
   canvas.addEventListener('pointerdown', (event) => {
     dragging = true;
-    dragStartX = event.clientX;
-    dragStartYaw = dragYaw;
+    spinVelocity = 0;
+    lastPointerX = event.clientX;
+    lastPointerTime = performance.now();
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', (event) => {
     if (!dragging) return;
-    dragYaw = dragStartYaw + (event.clientX - dragStartX) * 0.012;
+    const now = performance.now();
+    const yawChange = (event.clientX - lastPointerX) * DRAG_RADIANS_PER_PIXEL;
+    manualYaw += yawChange;
+    const seconds = Math.max(0.008, (now - lastPointerTime) / 1000);
+    spinVelocity = spinVelocity * 0.5 + (yawChange / seconds) * 0.5;
+    lastPointerX = event.clientX;
+    lastPointerTime = now;
     lastInteraction = clock.elapsedTime;
   });
   const endDrag = () => {
     dragging = false;
+    // A finger that stopped before lifting should not fling the figure.
+    if (performance.now() - lastPointerTime > 80) spinVelocity = 0;
     lastInteraction = clock.elapsedTime;
   };
   canvas.addEventListener('pointerup', endDrag);
@@ -278,7 +306,7 @@ export function createBodyView() {
       const onlySides = primary.every((name) => name === 'sideDelts');
       const yaw = onlySides ? 0.9 : facesBack ? Math.PI : 0;
       // Turn the shortest way to the new side.
-      baseYaw = pivot.rotation.y + Math.atan2(Math.sin(yaw - pivot.rotation.y), Math.cos(yaw - pivot.rotation.y));
+      baseYaw += Math.atan2(Math.sin(yaw - baseYaw), Math.cos(yaw - baseYaw));
     },
     heatmap(heatByMuscle) {
       mode = 'heatmap';
