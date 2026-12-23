@@ -1,0 +1,52 @@
+export const WEIGHT_STEP = 5;
+export const MIN_REPS = 6;
+export const MAX_REPS = 12;
+
+// Target change in total load per rating, 1 = very bad … 5 = very good.
+const TARGET_CHANGE_BY_RATING = { 1: -0.05, 2: 0, 3: 0, 4: 0.025, 5: 0.05 };
+
+export function totalLoad(sets) {
+  return sets.reduce((sum, set) => sum + set.w * set.r, 0);
+}
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+/**
+ * Picks the next session's sets: either ±1 rep on every set, or ±5 kg with the reps
+ * adjusted so the total load (kg × reps) lands as close as possible to the target.
+ */
+export function recommendNext(sets, rating) {
+  const targetChange = TARGET_CHANGE_BY_RATING[rating];
+  const load = totalLoad(sets);
+  if (!targetChange || load === 0) {
+    return { sets: sets.map((set) => ({ ...set })), kind: 'same', targetChange: 0, change: 0 };
+  }
+
+  const direction = Math.sign(targetChange);
+  const targetLoad = load * (1 + targetChange);
+  const heaviestWeight = Math.max(...sets.map((set) => set.w));
+  const candidates = [];
+
+  const repsAtLimit = direction > 0 ? sets.some((set) => set.r >= MAX_REPS) : sets.every((set) => set.r <= 1);
+  if (!repsAtLimit) {
+    candidates.push({ kind: 'reps', sets: sets.map((set) => ({ w: set.w, r: set.r + direction })) });
+  }
+
+  const nextWeight = heaviestWeight + direction * WEIGHT_STEP;
+  if (nextWeight > 0) {
+    let reps = clamp(Math.round(targetLoad / (sets.length * nextWeight)), MIN_REPS, MAX_REPS);
+    // The load must move in the rated direction, even when rounding points the other way.
+    const movesInDirection = () => direction * (sets.length * nextWeight * reps - load) > 0;
+    while (!movesInDirection() && reps + direction >= MIN_REPS && reps + direction <= MAX_REPS) reps += direction;
+    if (movesInDirection()) candidates.push({ kind: 'weight', sets: sets.map(() => ({ w: nextWeight, r: reps })) });
+  }
+
+  if (!candidates.length) {
+    return { sets: sets.map((set) => ({ ...set })), kind: 'same', targetChange, change: 0 };
+  }
+
+  const best = candidates.reduce((closest, candidate) =>
+    Math.abs(totalLoad(candidate.sets) - targetLoad) < Math.abs(totalLoad(closest.sets) - targetLoad) ? candidate : closest,
+  );
+  return { ...best, targetChange, change: totalLoad(best.sets) / load - 1 };
+}

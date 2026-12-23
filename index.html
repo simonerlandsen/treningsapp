@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="nb">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#05060a" />
+    <meta name="color-scheme" content="dark" />
+    <title>Treningsapp</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/three.module.min.js",
+          "three/addons/": "./vendor/three/addons/"
+        }
+      }
+    </script>
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <main id="app"></main>
+    <dialog id="new-exercise-dialog">
+      <form method="dialog">
+        <h2>Nytt apparat</h2>
+        <input name="name" placeholder="Navn" autocomplete="off" required />
+        <p class="muted">Muskler som brukes mest</p>
+        <div class="muscle-chips"></div>
+        <div class="dialog-actions">
+          <button value="cancel" formnovalidate class="button secondary">Avbryt</button>
+          <button value="save" class="button primary">Lagre</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="test-mode-dialog">
+      <form method="dialog">
+        <h2>Testmodus</h2>
+        <p class="muted">Velg en dag fram i tid. Det du gjør i testmodus blir ikke lagret, og pausene kan hoppes over.</p>
+        <input type="date" name="date" required />
+        <div class="dialog-actions">
+          <button value="cancel" formnovalidate class="button secondary">Avbryt</button>
+          <button value="start" class="button primary">Start test</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
