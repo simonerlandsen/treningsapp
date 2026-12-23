@@ -3,10 +3,11 @@ import { totalLoad } from './progression.js';
 const WIDTH = 340;
 const HEIGHT = 170;
 const PLOT = { left: 40, right: 296, top: 24, bottom: 136 };
+export const PLOT_WIDTH_FRACTION = (PLOT.right - PLOT.left) / WIDTH;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
 
 const formatKilograms = (value) =>
-  value >= 1000 ? `${(value / 1000).toLocaleString('nb-NO', { maximumFractionDigits: 1 })}k` : String(Math.round(value));
+  value >= 1000 ? `${(value / 1000).toLocaleString('nb-NO', { maximumFractionDigits: 2 })}k` : String(Math.round(value));
 
 function shortDate(dateString) {
   const [, month, day] = dateString.slice(0, 10).split('-').map(Number);
@@ -31,11 +32,12 @@ function niceTicks(values) {
 
 /**
  * Line chart of total load (kg × reps) for the given entries, oldest first.
- * Animates in after delaySeconds; the last point is today's session.
+ * Animates in after delaySeconds unless animate is false. scaleEntries sets the y-axis range,
+ * so the axis stays still while the window moves through a longer history.
  */
-export function progressChart(entries, delaySeconds) {
+export function progressChart(entries, { delaySeconds = 0, animate = true, today = '', scaleEntries = entries } = {}) {
   const loads = entries.map((entry) => totalLoad(entry.sets));
-  const ticks = niceTicks(loads);
+  const ticks = niceTicks(scaleEntries.map((entry) => totalLoad(entry.sets)));
   const yMin = ticks[0];
   const yMax = ticks.at(-1);
   const x = (index) =>
@@ -52,8 +54,16 @@ export function progressChart(entries, delaySeconds) {
     <line class="chart-grid" x1="${PLOT.left}" x2="${PLOT.right}" y1="${y(tick)}" y2="${y(tick)}"/>
     <text class="chart-tick" x="${PLOT.left - 8}" y="${y(tick) + 4}" text-anchor="end">${formatKilograms(tick)}</text>`).join('');
 
-  const xLabels = entries.map((entry, index) => `
-    <text class="chart-tick ${index === entries.length - 1 ? 'today' : ''}" x="${x(index)}" y="${HEIGHT - 12}" text-anchor="middle">${index === entries.length - 1 ? 'I dag' : shortDate(entry.date)}</text>`).join('');
+  const isToday = (entry) => today && entry.date.startsWith(today);
+  const dateLabel = (entry) => (isToday(entry) ? 'I dag' : shortDate(entry.date));
+  // Every other date when the labels would crowd, always keeping the newest.
+  const labelEvery = entries.length > 6 ? 2 : 1;
+  const xLabels = entries.map((entry, index) => {
+    const fromNewest = entries.length - 1 - index;
+    if (fromNewest % labelEvery) return '';
+    return `
+    <text class="chart-tick ${isToday(entry) ? 'today' : ''}" x="${x(index)}" y="${HEIGHT - 12}" text-anchor="middle">${dateLabel(entry)}</text>`;
+  }).join('');
 
   const dots = points.map(([px, py], index) => `
     <circle class="chart-dot ${index === points.length - 1 ? 'latest' : ''}" cx="${px}" cy="${py}" r="${index === points.length - 1 ? 6 : 4}" style="animation-delay:${dotDelay(index)}s"/>`).join('');
@@ -65,13 +75,13 @@ export function progressChart(entries, delaySeconds) {
   const tooltips = JSON.stringify(entries.map((entry, index) => ({
     x: points[index][0] / WIDTH,
     y: points[index][1] / HEIGHT,
-    date: index === entries.length - 1 ? 'I dag' : shortDate(entry.date),
+    date: dateLabel(entry),
     load: Math.round(loads[index]),
     sets: entry.sets,
   })));
 
   return `
-    <div class="chart" data-tooltips='${tooltips}'>
+    <div class="chart ${animate ? '' : 'static'}" data-tooltips='${tooltips}'>
       <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="Total belastning de siste ${entries.length} gangene">
         <text class="chart-tick" x="0" y="8">kg × reps</text>
         ${grid}

@@ -235,7 +235,7 @@ h1, h2, h3, p {
 
 .text-button {
   color: var(--muted);
-  padding: 12px;
+  padding: 12px 8px;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -1161,6 +1161,87 @@ h1, h2, h3, p {
   white-space: nowrap;
 }
 
+/* Still charts while a window is dragged. */
+.chart.static .chart-line,
+.chart.static .chart-area,
+.chart.static .chart-dot,
+.chart.static .chart-end-label {
+  animation: none;
+}
+
+.chart.static .chart-line { stroke-dashoffset: 0; }
+.chart.static .chart-area { opacity: 0.1; }
+.chart.static .chart-dot { transform: none; }
+.chart.static .chart-end-label { opacity: 1; }
+
+.pan-area {
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.window-range {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.window-track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-raised);
+}
+
+.window-thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--muted);
+  transition: left 0.15s ease-out, width 0.15s ease-out;
+}
+
+.window-labels {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.statistics-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.segmented button {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.segmented button[aria-pressed='true'] {
+  color: #041015;
+  background: var(--cyan);
+}
+
+.stats[data-action] {
+  cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .progress-card,
   .chart-line,
@@ -1179,6 +1260,7 @@ h1, h2, h3, p {
   }
 
   .summary-stats,
+  .statistics-controls,
   .summary > .button {
     grid-column: 1 / -1;
   }

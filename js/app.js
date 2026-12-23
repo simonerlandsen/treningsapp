@@ -1,7 +1,7 @@
 import { createBodyView } from './body3d.js';
 import { MUSCLE_NAMES } from './exercises.js';
 import { machineIllustration } from './illustrations.js';
-import { progressChart } from './progress-chart.js';
+import { PLOT_WIDTH_FRACTION, progressChart } from './progress-chart.js';
 import { recommendNext, totalLoad, WEIGHT_STEP } from './progression.js';
 import {
   SETS_PER_EXERCISE,
@@ -307,7 +307,7 @@ function navigate(nextScreen) {
 function goBack() {
   if (screen === 'exercise') {
     if (leaveExercise()) navigate('list');
-  } else if (screen === 'list' || screen === 'export' || screen === 'summary') {
+  } else if (['list', 'export', 'summary', 'statistics'].includes(screen)) {
     navigate('home');
   }
 }
@@ -360,10 +360,11 @@ function renderHome() {
       <div class="body-backdrop" data-body-stage></div>
       <div class="home-top">
         <div class="home-links">
+          <button class="text-button" data-action="statistics">Statistikk</button>
           <button class="text-button" data-action="export">Eksporter til logg</button>
           ${isTestMode() ? '' : '<button class="text-button" data-action="test-mode">Testmodus</button>'}
         </div>
-        <div class="stats">
+        <div class="stats" data-action="statistics" role="button" aria-label="Vis statistikk">
           <div class="stat">
             <div class="week-dots">${weekDots}</div>
             <span>${sessionsThisWeek} av ${WEEKLY_SESSION_GOAL} denne uka</span>
@@ -548,6 +549,31 @@ function todaysEntries() {
   return allEntries().filter((entry) => entry.date.startsWith(today)).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+function sortedHistory(exerciseId) {
+  return entriesFor(exerciseId).slice().sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Change in total load from the second-newest to the newest of the entries. */
+function changeChip(entries) {
+  const latest = entries.at(-1);
+  const previous = entries.at(-2);
+  if (!previous) return '<span class="change-chip">Første gang</span>';
+  const change = totalLoad(latest.sets) / totalLoad(previous.sets) - 1;
+  const direction = change > 0.0005 ? 'up' : change < -0.0005 ? 'down' : 'flat';
+  return `<span class="change-chip ${direction}"><span class="arrow">${{ up: '▲', down: '▼', flat: '■' }[direction]}</span>${formatPercent(change)}</span>`;
+}
+
+function progressCardHeader(exerciseId, entries, setsLabel) {
+  return `
+    <header>
+      <div>
+        <h3>${escapeHtml(findExercise(exerciseId)?.name ?? exerciseId)}</h3>
+        <p class="muted">${setsLabel}: ${formatSetsShort(entries.at(-1).sets)}</p>
+      </div>
+      ${changeChip(entries)}
+    </header>`;
+}
+
 function renderSummary() {
   const entries = todaysEntries();
   const setCount = entries.reduce((sum, entry) => sum + entry.sets.length, 0);
@@ -555,26 +581,12 @@ function renderSummary() {
   const weekday = currentDate().toLocaleDateString('nb-NO', { weekday: 'long' });
 
   const cards = entries.map((entry, index) => {
-    const history = entriesFor(entry.exerciseId)
-      .filter((other) => other.date <= entry.date)
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(-SUMMARY_DATA_POINTS);
-    const previous = history.at(-2);
-    const change = previous ? totalLoad(entry.sets) / totalLoad(previous.sets) - 1 : null;
-    const direction = change === null ? '' : change > 0.0005 ? 'up' : change < -0.0005 ? 'down' : 'flat';
+    const history = sortedHistory(entry.exerciseId).filter((other) => other.date <= entry.date).slice(-SUMMARY_DATA_POINTS);
     const delay = 0.25 + index * 0.18;
     return `
       <article class="progress-card" style="animation-delay:${delay}s">
-        <header>
-          <div>
-            <h3>${escapeHtml(findExercise(entry.exerciseId)?.name ?? entry.exerciseId)}</h3>
-            <p class="muted">I dag: ${formatSetsShort(entry.sets)}</p>
-          </div>
-          ${change === null
-            ? '<span class="change-chip">Første gang</span>'
-            : `<span class="change-chip ${direction}"><span class="arrow">${{ up: '▲', down: '▼', flat: '■' }[direction]}</span>${formatPercent(change)}</span>`}
-        </header>
-        ${progressChart(history, delay + 0.2)}
+        ${progressCardHeader(entry.exerciseId, history, 'I dag')}
+        ${progressChart(history, { delaySeconds: delay + 0.2, today: todayString() })}
       </article>`;
   });
 
@@ -590,6 +602,116 @@ function renderSummary() {
       <button class="button primary wide" data-action="home">Til start</button>
     </section>`;
 }
+
+// ---------- Statistics ----------
+
+const STATISTICS_WINDOW_SIZES = [5, 10];
+let statisticsWindowSize = STATISTICS_WINDOW_SIZES[0];
+// Points scrolled back from the newest entry, per exercise.
+const statisticsOffsets = new Map();
+
+function statisticsWindow(exerciseId) {
+  const history = sortedHistory(exerciseId);
+  const maxOffset = Math.max(0, history.length - statisticsWindowSize);
+  const offset = Math.min(statisticsOffsets.get(exerciseId) ?? 0, maxOffset);
+  const endIndex = history.length - offset;
+  const startIndex = Math.max(0, endIndex - statisticsWindowSize);
+  return { history, entries: history.slice(startIndex, endIndex), startIndex, endIndex, maxOffset };
+}
+
+function statisticsCardContent(exerciseId, { animate, delaySeconds = 0 }) {
+  const { history, entries, startIndex, endIndex } = statisticsWindow(exerciseId);
+  const thumbLeft = (startIndex / history.length) * 100;
+  const thumbWidth = ((endIndex - startIndex) / history.length) * 100;
+  return `
+    ${progressCardHeader(exerciseId, entries, 'Siste i utvalget')}
+    <div class="pan-area" data-pan-exercise="${exerciseId}">
+      ${progressChart(entries, { delaySeconds, animate, today: todayString(), scaleEntries: history })}
+    </div>
+    <div class="window-range">
+      <div class="window-track"><div class="window-thumb" style="left:${thumbLeft}%;width:${thumbWidth}%"></div></div>
+      <div class="window-labels">
+        <span>${formatDay(entries[0].date)} – ${formatDay(entries.at(-1).date)}</span>
+        <span>${startIndex + 1}–${endIndex} av ${history.length}</span>
+      </div>
+    </div>`;
+}
+
+function renderStatistics() {
+  const exercisesWithHistory = allExercises()
+    .map((exercise) => ({ exercise, latest: latestEntry(exercise.id) }))
+    .filter(({ latest }) => latest)
+    .sort((a, b) => b.latest.date.localeCompare(a.latest.date));
+  const entries = allEntries();
+  const setCount = entries.reduce((sum, entry) => sum + entry.sets.length, 0);
+  const loadTotal = entries.reduce((sum, entry) => sum + totalLoad(entry.sets), 0);
+
+  const cards = exercisesWithHistory.map(({ exercise }, index) => `
+    <article class="progress-card" data-statistics-card="${exercise.id}" style="animation-delay:${0.15 + index * 0.08}s">
+      ${statisticsCardContent(exercise.id, { animate: true, delaySeconds: 0.3 + index * 0.08 })}
+    </article>`);
+
+  return `
+    ${topbar('Statistikk', 'Total belastning per apparat')}
+    <section class="summary statistics">
+      <div class="summary-stats">
+        <div class="stat"><strong>${sessionDates().length}</strong><span>økter</span></div>
+        <div class="stat"><strong>${setCount.toLocaleString('nb-NO')}</strong><span>sett</span></div>
+        <div class="stat"><strong>${Math.round(loadTotal / 1000).toLocaleString('nb-NO')} tonn</strong><span>løftet totalt</span></div>
+      </div>
+      <div class="statistics-controls">
+        <div class="segmented" role="group" aria-label="Antall punkter">
+          ${STATISTICS_WINDOW_SIZES.map((size) => `
+            <button data-action="window-size" data-size="${size}" aria-pressed="${size === statisticsWindowSize}">${size} punkter</button>`).join('')}
+        </div>
+        <p class="muted">Dra et diagram mot høyre for å gå tilbake i tid.</p>
+      </div>
+      ${cards.join('')}
+    </section>`;
+}
+
+function updateStatisticsCard(exerciseId) {
+  const card = appElement.querySelector(`[data-statistics-card="${exerciseId}"]`);
+  if (card) card.innerHTML = statisticsCardContent(exerciseId, { animate: false });
+}
+
+// Dragging a statistics chart moves its window one point per point spacing.
+let chartPan = null;
+// The click that ends a drag arrives right after pointerup; later taps must still work.
+const DRAG_CLICK_WINDOW_MS = 400;
+let suppressClicksUntil = 0;
+appElement.addEventListener('pointerdown', (event) => {
+  const area = event.target.closest('[data-pan-exercise]');
+  if (!area) return;
+  const exerciseId = area.dataset.panExercise;
+  const { maxOffset } = statisticsWindow(exerciseId);
+  const svgWidth = area.querySelector('svg').getBoundingClientRect().width;
+  chartPan = {
+    exerciseId,
+    maxOffset,
+    startX: event.clientX,
+    startOffset: statisticsOffsets.get(exerciseId) ?? 0,
+    pixelsPerPoint: (svgWidth * PLOT_WIDTH_FRACTION) / Math.max(1, statisticsWindowSize - 1),
+    moved: false,
+  };
+});
+appElement.addEventListener('pointermove', (event) => {
+  if (!chartPan) return;
+  const distance = event.clientX - chartPan.startX;
+  if (Math.abs(distance) > 8) chartPan.moved = true;
+  const offset = Math.min(chartPan.maxOffset, Math.max(0, chartPan.startOffset + Math.round(distance / chartPan.pixelsPerPoint)));
+  if (offset !== (statisticsOffsets.get(chartPan.exerciseId) ?? 0)) {
+    statisticsOffsets.set(chartPan.exerciseId, offset);
+    updateStatisticsCard(chartPan.exerciseId);
+    vibrate(5);
+  }
+});
+const endChartPan = () => {
+  if (chartPan?.moved) suppressClicksUntil = performance.now() + DRAG_CLICK_WINDOW_MS;
+  chartPan = null;
+};
+appElement.addEventListener('pointerup', endChartPan);
+appElement.addEventListener('pointercancel', endChartPan);
 
 function showChartTooltip(target) {
   const chart = target.closest('.chart');
@@ -648,7 +770,7 @@ function renderTestBanner() {
 
 function render() {
   renderTestBanner();
-  const renderers = { home: renderHome, list: renderList, exercise: renderExercise, export: renderExport, summary: renderSummary };
+  const renderers = { home: renderHome, list: renderList, exercise: renderExercise, export: renderExport, summary: renderSummary, statistics: renderStatistics };
   if (screen === 'exercise' && !session.exercise) screen = 'list';
   appElement.className = `screen-${screen}`;
   appElement.innerHTML = renderers[screen]();
@@ -732,6 +854,11 @@ const actions = {
     navigate(todaysEntries().length ? 'summary' : 'home');
   },
   home: () => navigate('home'),
+  statistics: () => navigate('statistics'),
+  'window-size': (target) => {
+    statisticsWindowSize = Number(target.dataset.size);
+    render();
+  },
   'chart-point': (target) => showChartTooltip(target),
   copy: async (target) => {
     await navigator.clipboard.writeText(exportText(target.dataset.date));
@@ -774,6 +901,8 @@ appElement.addEventListener(
       delete target.dataset.repeated;
       event.stopImmediatePropagation();
     }
+    // A drag over a chart is not a tap on a point.
+    if (performance.now() < suppressClicksUntil) event.stopImmediatePropagation();
   },
   true,
 );
