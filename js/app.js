@@ -41,6 +41,8 @@ const body = createBodyView();
 const session = loadActive() ?? { exercise: null, restEndsAt: null };
 let screen = session.exercise ? 'exercise' : 'home';
 let editingSetIndex = null;
+// The machine shown on the machine screen, chosen from the menu's machine list.
+let selectedMachineId = null;
 
 const persist = () => saveActive(session);
 
@@ -297,7 +299,11 @@ setInterval(tick, 250);
 
 // ---------- Navigation ----------
 
-function navigate(nextScreen) {
+const PARENT_SCREENS = { list: 'home', summary: 'home', menu: 'home', machines: 'menu', machine: 'machines', statistics: 'menu', export: 'menu' };
+const parentByScreen = { ...PARENT_SCREENS };
+
+function navigate(nextScreen, parentScreen = PARENT_SCREENS[nextScreen]) {
+  if (parentScreen) parentByScreen[nextScreen] = parentScreen;
   screen = nextScreen;
   keepScreenOn(screen === 'exercise' || screen === 'list');
   render();
@@ -307,8 +313,8 @@ function navigate(nextScreen) {
 function goBack() {
   if (screen === 'exercise') {
     if (leaveExercise()) navigate('list');
-  } else if (['list', 'export', 'summary', 'statistics'].includes(screen)) {
-    navigate('home');
+  } else if (parentByScreen[screen]) {
+    navigate(parentByScreen[screen]);
   }
 }
 
@@ -359,12 +365,12 @@ function renderHome() {
     <section class="home">
       <div class="body-backdrop" data-body-stage></div>
       <div class="home-top">
-        <div class="home-links">
-          <button class="text-button" data-action="statistics">Statistikk</button>
-          <button class="text-button" data-action="export">Eksporter til logg</button>
-          ${isTestMode() ? '' : '<button class="text-button" data-action="test-mode">Testmodus</button>'}
+        <div class="home-bar">
+          <button class="icon-button" data-action="menu" aria-label="Meny">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
         </div>
-        <div class="stats" data-action="statistics" role="button" aria-label="Vis statistikk">
+        <div class="stats" data-action="home-statistics" role="button" aria-label="Vis statistikk">
           <div class="stat">
             <div class="week-dots">${weekDots}</div>
             <span>${sessionsThisWeek} av ${WEEKLY_SESSION_GOAL} denne uka</span>
@@ -383,22 +389,24 @@ function renderHome() {
     </section>`;
 }
 
+function machineCard(exercise, { action, doneToday = false, showTarget = false }) {
+  const latest = latestEntry(exercise.id);
+  const next = latest?.recommendation;
+  return `
+    <button class="machine-card ${doneToday ? 'done' : ''}" data-action="${action}" data-id="${exercise.id}">
+      <div class="machine-art">${machineIllustration(exercise.id)}</div>
+      <div class="machine-info">
+        <h3>${escapeHtml(exercise.name)}</h3>
+        <p class="machine-last">${latest ? formatSetsShort(latest.sets) : 'Ny'}</p>
+        <p class="muted">${latest ? daysAgo(latest.date) : muscleList(exercise.primary)}</p>
+        ${showTarget && next && next.kind !== 'same' && !doneToday ? `<span class="tag">Mål: ${next.sets[0].w} kg × ${next.sets[0].r}</span>` : ''}
+        ${doneToday ? '<span class="tag done-tag">✓ Ferdig i dag</span>' : ''}
+      </div>
+    </button>`;
+}
+
 function renderList() {
-  const cards = sortedExercises().map(({ exercise, doneToday }) => {
-    const latest = latestEntry(exercise.id);
-    const next = latest?.recommendation;
-    return `
-      <button class="machine-card ${doneToday ? 'done' : ''}" data-action="choose" data-id="${exercise.id}">
-        <div class="machine-art">${machineIllustration(exercise.id)}</div>
-        <div class="machine-info">
-          <h3>${escapeHtml(exercise.name)}</h3>
-          <p class="machine-last">${latest ? formatSetsShort(latest.sets) : 'Ny'}</p>
-          <p class="muted">${latest ? daysAgo(latest.date) : muscleList(exercise.primary)}</p>
-          ${next && next.kind !== 'same' && !doneToday ? `<span class="tag">Mål: ${next.sets[0].w} kg × ${next.sets[0].r}</span>` : ''}
-          ${doneToday ? '<span class="tag done-tag">✓ Ferdig i dag</span>' : ''}
-        </div>
-      </button>`;
-  });
+  const cards = sortedExercises().map(({ exercise, doneToday }) => machineCard(exercise, { action: 'choose', doneToday, showTarget: true }));
   return `
     ${topbar('Velg apparat')}
     <section class="machine-grid">
@@ -637,6 +645,12 @@ function statisticsCardContent(exerciseId, { animate, delaySeconds = 0 }) {
     </div>`;
 }
 
+const windowSizeControl = () => `
+  <div class="segmented" role="group" aria-label="Antall punkter">
+    ${STATISTICS_WINDOW_SIZES.map((size) => `
+      <button data-action="window-size" data-size="${size}" aria-pressed="${size === statisticsWindowSize}">${size} punkter</button>`).join('')}
+  </div>`;
+
 function renderStatistics() {
   const exercisesWithHistory = allExercises()
     .map((exercise) => ({ exercise, latest: latestEntry(exercise.id) }))
@@ -660,10 +674,7 @@ function renderStatistics() {
         <div class="stat"><strong>${Math.round(loadTotal / 1000).toLocaleString('nb-NO')} tonn</strong><span>løftet totalt</span></div>
       </div>
       <div class="statistics-controls">
-        <div class="segmented" role="group" aria-label="Antall punkter">
-          ${STATISTICS_WINDOW_SIZES.map((size) => `
-            <button data-action="window-size" data-size="${size}" aria-pressed="${size === statisticsWindowSize}">${size} punkter</button>`).join('')}
-        </div>
+        ${windowSizeControl()}
         <p class="muted">Dra et diagram mot høyre for å gå tilbake i tid.</p>
       </div>
       ${cards.join('')}
@@ -733,6 +744,63 @@ function showChartTooltip(target) {
   crosshair.removeAttribute('hidden');
 }
 
+// ---------- Menu ----------
+
+const MENU_ICONS = {
+  machines: '<path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12"/>',
+  statistics: '<path d="M4 19h16M5 15l4-5 4 3 6-7"/>',
+  export: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  testMode: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9"/>',
+};
+
+function renderMenu() {
+  const items = [
+    { action: 'machines', icon: MENU_ICONS.machines, title: 'Apparater', description: 'Muskler og progresjon per apparat' },
+    { action: 'statistics', icon: MENU_ICONS.statistics, title: 'Statistikk', description: 'Progresjon for alle apparater' },
+    { action: 'export', icon: MENU_ICONS.export, title: 'Eksporter til logg', description: 'Kopier økter til log.md' },
+    ...(isTestMode() ? [] : [{ action: 'test-mode', icon: MENU_ICONS.testMode, title: 'Testmodus', description: 'Prøv en økt uten å lagre' }]),
+  ];
+  return `
+    ${topbar('Meny')}
+    <nav class="menu-list">${items.map((item) => `
+      <button class="menu-item" data-action="${item.action}">
+        <span class="menu-icon"><svg viewBox="0 0 24 24">${item.icon}</svg></span>
+        <span class="menu-text"><strong>${item.title}</strong><span>${item.description}</span></span>
+        <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+      </button>`).join('')}
+    </nav>`;
+}
+
+function renderMachines() {
+  const cards = sortedExercises().map(({ exercise }) => machineCard(exercise, { action: 'machine' }));
+  return `
+    ${topbar('Apparater', 'Trykk for muskler og progresjon')}
+    <section class="machine-grid machines">${cards.join('')}</section>`;
+}
+
+function renderMachine() {
+  const exercise = findExercise(selectedMachineId);
+  const legendRow = (className, label, muscles) => muscles.length ? `
+    <div class="muscle-legend-row"><span class="legend-dot ${className}"></span><span class="muted">${label}</span><span>${muscleList(muscles)}</span></div>` : '';
+  const chart = latestEntry(exercise.id)
+    ? `
+      <div class="statistics-controls">${windowSizeControl()}</div>
+      <article class="progress-card" data-statistics-card="${exercise.id}" style="animation-delay:0.15s">
+        ${statisticsCardContent(exercise.id, { animate: true, delaySeconds: 0.3 })}
+      </article>`
+    : '<p class="muted empty-history">Ingen økter registrert på dette apparatet ennå.</p>';
+  return `
+    ${topbar(exercise.name, muscleList(exercise.primary))}
+    <section class="machine-detail">
+      <div class="body-stage machine-body"></div>
+      <div class="muscle-legend">
+        ${legendRow('primary', 'Primær', exercise.primary)}
+        ${legendRow('secondary', 'Sekundær', exercise.secondary)}
+      </div>
+      ${chart}
+    </section>`;
+}
+
 function exportText(date) {
   const entries = appEntries().filter((entry) => entry.date.startsWith(date)).sort((a, b) => a.date.localeCompare(b.date));
   const [, month, day] = date.split('-').map(Number);
@@ -770,7 +838,17 @@ function renderTestBanner() {
 
 function render() {
   renderTestBanner();
-  const renderers = { home: renderHome, list: renderList, exercise: renderExercise, export: renderExport, summary: renderSummary, statistics: renderStatistics };
+  const renderers = {
+    home: renderHome,
+    list: renderList,
+    exercise: renderExercise,
+    export: renderExport,
+    summary: renderSummary,
+    statistics: renderStatistics,
+    menu: renderMenu,
+    machines: renderMachines,
+    machine: renderMachine,
+  };
   if (screen === 'exercise' && !session.exercise) screen = 'list';
   appElement.className = `screen-${screen}`;
   appElement.innerHTML = renderers[screen]();
@@ -779,7 +857,7 @@ function render() {
   if (stage) {
     if (screen === 'home') body.heatmap(weeklyMuscleHeat());
     else {
-      const definition = findExercise(session.exercise.exerciseId);
+      const definition = findExercise(screen === 'machine' ? selectedMachineId : session.exercise.exerciseId);
       body.highlight(definition.primary, definition.secondary);
     }
     body.mount(stage, appElement.querySelector('[data-body-frame]') ?? stage);
@@ -855,6 +933,13 @@ const actions = {
   },
   home: () => navigate('home'),
   statistics: () => navigate('statistics'),
+  'home-statistics': () => navigate('statistics', 'home'),
+  menu: () => navigate('menu'),
+  machines: () => navigate('machines'),
+  machine: (target) => {
+    selectedMachineId = target.dataset.id;
+    navigate('machine');
+  },
   'window-size': (target) => {
     statisticsWindowSize = Number(target.dataset.size);
     render();
