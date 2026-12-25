@@ -82,14 +82,19 @@ export function progressChart(entries, { delaySeconds = 0, animate = true, today
     sets: entry.sets,
   })));
 
-  const areaFillId = `chart-area-fill-${(chartCount += 1)}`;
+  chartCount += 1;
+  const areaFillId = `chart-area-fill-${chartCount}`;
+  const lineGradientId = `chart-line-gradient-${chartCount}`;
 
   // .chart-reveal is hidden unless a theme uses it to uncover the chart from left to right.
+  // A theme may stroke the line with var(--chart-line-gradient), which runs from oldest to newest.
   return `
-    <div class="chart ${animate ? '' : 'static'}" data-tooltips='${tooltips}'>
+    <div class="chart ${animate ? '' : 'static'}" data-tooltips='${tooltips}' style="--chart-line-gradient:url(#${lineGradientId})">
       <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="Total belastning de siste ${entries.length} gangene">
         <defs><linearGradient id="${areaFillId}" x1="0" y1="0" x2="0" y2="1">
           <stop class="chart-area-top" offset="0"/><stop class="chart-area-bottom" offset="1"/>
+        </linearGradient><linearGradient id="${lineGradientId}" gradientUnits="userSpaceOnUse" x1="${PLOT.left}" y1="0" x2="${PLOT.right}" y2="0">
+          <stop class="chart-line-start" offset="0"/><stop class="chart-line-end" offset="1"/>
         </linearGradient></defs>
         <text class="chart-tick" x="0" y="8">kg × reps</text>
         ${grid}

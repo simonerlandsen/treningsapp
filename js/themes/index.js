@@ -25,7 +25,8 @@
  *   rollOptions              Options for rollNumber() in motion.js when a stepper value changes.
  *
  * Shared markup hooks: a new view has .is-entering until the next render; staggered items carry --i;
- * numbers that may count up carry data-count (and data-count-from); see countUp() in motion.js.
+ * numbers that may count up carry data-count (and data-count-from); see countUp() in motion.js. A chart sets
+ * --chart-line-gradient, which a theme may use as the line's stroke.
  */
 import { currentTheme } from '../theme.js';
 import aurora from './aurora.js';

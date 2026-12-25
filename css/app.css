@@ -1251,6 +1251,11 @@ button.rest-pill {
   stop-opacity: 0;
 }
 
+.chart-line-start,
+.chart-line-end {
+  stop-color: var(--accent);
+}
+
 @keyframes fade-area {
   to { opacity: 1; }
 }

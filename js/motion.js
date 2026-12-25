@@ -69,13 +69,14 @@ export function typeIn(element, { delay = 0, totalMs = 380 } = {}) {
 
 /**
  * Replaces the element's number, sliding the old one out and the new one in from the side it moved
- * toward. The element's parent must be positioned.
+ * toward. The element's parent must be positioned. scale shrinks the number while it is away.
  */
 export function rollNumber(element, value, direction, {
   enterDuration = 260,
   leaveDuration = 200,
   distancePercent = 60,
   blurPixels = 0,
+  scale = 1,
   enterEasing = 'cubic-bezier(0.16, 1, 0.3, 1)',
   leaveEasing = 'cubic-bezier(0.4, 0, 0.2, 1)',
 } = {}) {
@@ -98,16 +99,17 @@ export function rollNumber(element, value, direction, {
   element.after(leaving);
   element.textContent = text;
   const blur = (pixels) => (blurPixels ? `blur(${pixels}px)` : 'none');
+  const away = (sign) => `translateY(${sign * direction * distancePercent}%)${scale === 1 ? '' : ` scale(${scale})`}`;
   leaving.animate(
     [
       { transform: 'none', opacity: 1, filter: blur(0) },
-      { transform: `translateY(${-direction * distancePercent}%)`, opacity: 0, filter: blur(blurPixels) },
+      { transform: away(-1), opacity: 0, filter: blur(blurPixels) },
     ],
     { duration: leaveDuration, easing: leaveEasing, fill: 'forwards' },
   ).finished.then(() => leaving.remove(), () => leaving.remove());
   element.animate(
     [
-      { transform: `translateY(${direction * distancePercent}%)`, opacity: 0, filter: blur(blurPixels) },
+      { transform: away(1), opacity: 0, filter: blur(blurPixels) },
       { transform: 'none', opacity: 1, filter: blur(0) },
     ],
     { duration: enterDuration, easing: enterEasing },
