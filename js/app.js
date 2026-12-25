@@ -69,6 +69,14 @@ function formatDay(dateString) {
   return `${day}. ${MONTHS[month - 1]}`;
 }
 
+/** "I dag" or "I går" for the two latest days, otherwise the date. */
+function formatRecentDay(dateString) {
+  const yesterday = localDateTimeString(new Date(currentDate().getTime() - 86_400_000)).slice(0, 10);
+  if (dateString.startsWith(todayString())) return 'I dag';
+  if (dateString.startsWith(yesterday)) return 'I går';
+  return formatDay(dateString);
+}
+
 function daysAgo(dateString) {
   const days = Math.round((new Date(todayString()) - new Date(dateString.slice(0, 10))) / 86_400_000);
   if (days === 0) return 'i dag';
@@ -376,7 +384,7 @@ function renderHome() {
             <span>${sessionsThisWeek} av ${WEEKLY_SESSION_GOAL} denne uka</span>
           </div>
           <div class="stat"><strong>${sessionsLast30}</strong><span>økter på 30 dager</span></div>
-          <div class="stat"><strong>${lastDate ? formatDay(lastDate) : '–'}</strong><span>siste økt</span></div>
+          <div class="stat"><strong>${lastDate ? formatRecentDay(lastDate) : '–'}</strong><span>siste økt</span></div>
         </div>
       </div>
       <button class="start-button" data-action="start">
