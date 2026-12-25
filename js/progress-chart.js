@@ -94,9 +94,11 @@ export function progressChart(entries, { delaySeconds = 0, animate = true, today
         ${hitTargets}
       </svg>
       <div class="chart-tooltip" hidden></div>
-      <table class="visually-hidden">
-        <tr><th>Dato</th><th>Sett</th><th>Total belastning</th></tr>
-        ${entries.map((entry, index) => `<tr><td>${shortDate(entry.date)}</td><td>${entry.sets.map((set) => `${set.w} kg × ${set.r}`).join(', ')}</td><td>${Math.round(loads[index])} kg</td></tr>`).join('')}
-      </table>
+      <div class="visually-hidden">
+        <table>
+          <tr><th>Dato</th><th>Sett</th><th>Total belastning</th></tr>
+          ${entries.map((entry, index) => `<tr><td>${shortDate(entry.date)}</td><td>${entry.sets.map((set) => `${set.w} kg × ${set.r}`).join(', ')}</td><td>${Math.round(loads[index])} kg</td></tr>`).join('')}
+        </table>
+      </div>
     </div>`;
 }
