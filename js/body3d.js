@@ -5,12 +5,20 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-const BACKGROUND = 0x05060a;
-const RIM = new THREE.Color(0x3ee8ff);
-const RESTING_MUSCLE = new THREE.Color(0xd8d2cc);
-const CONTEXT_TISSUE = new THREE.Color(0xe4e0dc);
-const PRIMARY_HOT = new THREE.Color(0xe8101c);
-const SECONDARY_HOT = new THREE.Color(0xffc21a);
+// Colours are hex numbers. The tone mapping darkens the background, so it is set lighter than the page behind it.
+const DEFAULT_COLORS = {
+  background: 0x05060a,
+  accent: 0x3ee8ff,
+  rimLights: [0x3ee8ff, 0xb96bff],
+  restingMuscle: 0xd8d2cc,
+  contextTissue: 0xe4e0dc,
+  primary: 0xe8101c,
+  secondary: 0xffc21a,
+  bloom: 0.45,
+  stage: true,
+  particles: true,
+};
+let colors, RIM, RESTING_MUSCLE, CONTEXT_TISSUE, PRIMARY_HOT, SECONDARY_HOT;
 const PARTICLE_HEIGHT = 7;
 const DRAG_RADIANS_PER_PIXEL = 0.022;
 const SPIN_FRICTION = 2.5;
@@ -117,14 +125,21 @@ function addLights(scene) {
   key.position.set(1.2, 2.6, 2.4);
   const fill = new THREE.DirectionalLight(0xffe8d6, 0.6);
   fill.position.set(-2, 1, 1.5);
-  const cyanRim = new THREE.DirectionalLight(0x3ee8ff, 3);
-  cyanRim.position.set(-2.2, 1.8, -2.4);
-  const violetRim = new THREE.DirectionalLight(0xb96bff, 2.2);
-  violetRim.position.set(2.2, 1.2, -2.2);
-  scene.add(key, fill, cyanRim, violetRim);
+  const leftRim = new THREE.DirectionalLight(colors.rimLights[0], 3);
+  leftRim.position.set(-2.2, 1.8, -2.4);
+  const rightRim = new THREE.DirectionalLight(colors.rimLights[1], 2.2);
+  rightRim.position.set(2.2, 1.2, -2.2);
+  scene.add(key, fill, leftRim, rightRim);
 }
 
-export function createBodyView() {
+/** themeColors: any keys of DEFAULT_COLORS. Create one view per page. */
+export function createBodyView(themeColors = {}) {
+  colors = { ...DEFAULT_COLORS, ...themeColors };
+  RIM = new THREE.Color(colors.accent);
+  RESTING_MUSCLE = new THREE.Color(colors.restingMuscle);
+  CONTEXT_TISSUE = new THREE.Color(colors.contextTissue);
+  PRIMARY_HOT = new THREE.Color(colors.primary);
+  SECONDARY_HOT = new THREE.Color(colors.secondary);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -133,17 +148,19 @@ export function createBodyView() {
   canvas.className = 'body-canvas';
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(BACKGROUND);
+  scene.background = new THREE.Color(colors.background);
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
   addLights(scene);
 
   const { stage, animate: animateStage } = buildStage();
   const pivot = new THREE.Group();
-  scene.add(pivot, stage);
+  scene.add(pivot);
+  if (colors.stage) scene.add(stage);
+  stage.children.at(-1).visible = colors.particles;
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.35, 0.82));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), colors.bloom, 0.35, 0.82));
   composer.addPass(new OutputPass());
 
   let materialsByRegion = new Map();
@@ -294,6 +311,18 @@ export function createBodyView() {
     stop() {
       if (frameRequest !== null) cancelAnimationFrame(frameRequest);
       frameRequest = null;
+    },
+    // A still 2D copy of the figure. It renders first, because WebGL clears its buffer after each frame is shown.
+    snapshot() {
+      const copy = document.createElement('canvas');
+      copy.className = canvas.className;
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      if (canvas.width && canvas.height) {
+        composer.render(0);
+        copy.getContext('2d').drawImage(canvas, 0, 0);
+      }
+      return copy;
     },
     highlight(primary, secondary) {
       mode = 'highlight';

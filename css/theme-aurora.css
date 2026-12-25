@@ -1,0 +1,14 @@
+/* Aurora: frosted glass over a slowly moving northern light. */
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../fonts/plus-jakarta-sans.woff2') format('woff2');
+}
+
+:root[data-theme='aurora'] {
+  --background: #070b1f;
+  --font-ui: 'Plus Jakarta Sans', system-ui, sans-serif;
+}

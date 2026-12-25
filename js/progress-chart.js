@@ -6,6 +6,8 @@ const PLOT = { left: 40, right: 296, top: 24, bottom: 136 };
 export const PLOT_WIDTH_FRACTION = (PLOT.right - PLOT.left) / WIDTH;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
 
+let chartCount = 0;
+
 const formatKilograms = (value) =>
   value >= 1000 ? `${(value / 1000).toLocaleString('nb-NO', { maximumFractionDigits: 2 })}k` : String(Math.round(value));
 
@@ -70,7 +72,7 @@ export function progressChart(entries, { delaySeconds = 0, animate = true, today
 
   // Hit targets larger than the dots; tapping shows the tooltip.
   const hitTargets = entries.map((entry, index) => `
-    <circle class="chart-hit" cx="${points[index][0]}" cy="${points[index][1]}" r="18" data-action="chart-point" data-index="${index}"/>`).join('');
+    <circle class="chart-hit" cx="${points[index][0]}" cy="${points[index][1]}" r="22" data-action="chart-point" data-index="${index}"/>`).join('');
 
   const tooltips = JSON.stringify(entries.map((entry, index) => ({
     x: points[index][0] / WIDTH,
@@ -80,19 +82,26 @@ export function progressChart(entries, { delaySeconds = 0, animate = true, today
     sets: entry.sets,
   })));
 
+  const areaFillId = `chart-area-fill-${(chartCount += 1)}`;
+
+  // .chart-reveal is hidden unless a theme uses it to uncover the chart from left to right.
   return `
     <div class="chart ${animate ? '' : 'static'}" data-tooltips='${tooltips}'>
       <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="Total belastning de siste ${entries.length} gangene">
+        <defs><linearGradient id="${areaFillId}" x1="0" y1="0" x2="0" y2="1">
+          <stop class="chart-area-top" offset="0"/><stop class="chart-area-bottom" offset="1"/>
+        </linearGradient></defs>
         <text class="chart-tick" x="0" y="8">kg × reps</text>
         ${grid}
         <line class="chart-crosshair" x1="0" x2="0" y1="${PLOT.top}" y2="${PLOT.bottom}" hidden/>
-        <path class="chart-area" d="${areaPath}" style="animation-delay:${delaySeconds + lineDuration * 0.6}s"/>
+        <path class="chart-area" d="${areaPath}" fill="url(#${areaFillId})" style="animation-delay:${delaySeconds + lineDuration * 0.6}s"/>
         <path class="chart-line" d="${linePath}" pathLength="1" style="animation-delay:${delaySeconds}s;animation-duration:${lineDuration}s"/>
         ${dots}
         <text class="chart-end-label" x="${lastX + 11}" y="${lastY + 4}" style="animation-delay:${delaySeconds + lineDuration}s">${formatKilograms(loads.at(-1))}</text>
         ${xLabels}
         ${hitTargets}
       </svg>
+      ${animate ? `<div class="chart-reveal" style="--reveal-delay:${delaySeconds}s; --reveal-duration:${lineDuration * 1.2}s"></div>` : ''}
       <div class="chart-tooltip" hidden></div>
       <div class="visually-hidden">
         <table>

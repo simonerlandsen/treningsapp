@@ -1,6 +1,7 @@
 import { createBodyView } from './body3d.js';
 import { MUSCLE_NAMES } from './exercises.js';
 import { machineIllustration } from './illustrations.js';
+import { rollNumber } from './motion.js';
 import { PLOT_WIDTH_FRACTION, progressChart } from './progress-chart.js';
 import { recommendNext, totalLoad, WEIGHT_STEP } from './progression.js';
 import {
@@ -22,20 +23,25 @@ import {
   startTestMode,
   todayString,
 } from './store.js';
+import { THEMES, applyTheme, currentTheme, saveTheme } from './theme.js';
+import { activeTheme } from './themes/index.js';
 
 const REST_MS = 120_000;
 const WEEKLY_SESSION_GOAL = 2;
 const MONTHS = ['jan', 'feb', 'mars', 'april', 'mai', 'juni', 'juli', 'aug', 'sept', 'okt', 'nov', 'des'];
 const RATINGS = [
-  { value: 1, label: 'Tungt', color: '#ff4d5e', mouth: 'M-9 8Q0 0 9 8' },
-  { value: 2, label: 'Litt tungt', color: '#ff9a3d', mouth: 'M-9 7Q0 3 9 7' },
-  { value: 3, label: 'OK', color: '#ffd84d', mouth: 'M-9 5H9' },
-  { value: 4, label: 'Bra', color: '#9be15d', mouth: 'M-9 3Q0 9 9 3' },
-  { value: 5, label: 'Veldig bra', color: '#3dffa8', mouth: 'M-10 2Q0 14 10 2Z' },
+  { value: 1, label: 'Tungt' },
+  { value: 2, label: 'Litt tungt' },
+  { value: 3, label: 'OK' },
+  { value: 4, label: 'Bra' },
+  { value: 5, label: 'Veldig bra' },
 ];
 
+const theme = currentTheme();
+applyTheme(theme);
 const appElement = document.getElementById('app');
-const body = createBodyView();
+const body = createBodyView(THEMES[theme].body);
+activeTheme.mount();
 
 // Persisted so a reload or a killed app does not lose sets or the rest timer.
 const session = loadActive() ?? { exercise: null, restEndsAt: null };
@@ -45,6 +51,8 @@ let editingSetIndex = null;
 let selectedMachineId = null;
 
 const persist = () => saveActive(session);
+// The view on screen; a view that a transition animates away is no longer current.
+const currentView = () => appElement.querySelector(':scope > .view:not(.leaving)');
 
 // ---------- Formatting ----------
 
@@ -77,6 +85,13 @@ function formatRecentDay(dateString) {
   return formatDay(dateString);
 }
 
+// The month in a <small>, so a date takes no more room than "I dag".
+function formatRecentDayHtml(dateString) {
+  const text = formatRecentDay(dateString);
+  const [, day, month] = text.match(/^(\d+\.) (.+)$/) ?? [];
+  return day ? `${day}<small> ${month}</small>` : text;
+}
+
 function daysAgo(dateString) {
   const days = Math.round((new Date(todayString()) - new Date(dateString.slice(0, 10))) / 86_400_000);
   if (days === 0) return 'i dag';
@@ -84,10 +99,11 @@ function daysAgo(dateString) {
   return `for ${days} dager siden`;
 }
 
-function formatRecommendation(sets) {
+function formatRecommendation(sets, setsToday) {
   const uniform = sets.every((set) => set.w === sets[0].w && set.r === sets[0].r);
-  if (!uniform) return formatSetsShort(sets);
-  return `${sets[0].w}<small>kg</small> × ${sets[0].r}<small>× ${sets.length}</small>`;
+  if (!uniform) return `<span class="uneven-sets">${formatSetsShort(sets)}</span>`;
+  const counted = (value, from) => `<span data-count="${value}" data-count-from="${from}">${value}</span>`;
+  return `${counted(sets[0].w, setsToday[0].w)}<small>kg</small> <span class="times">×</span> ${counted(sets[0].r, setsToday[0].r)} <span class="times">×</span> <span>${sets.length}</span>`;
 }
 
 const formatClock = (ms) => {
@@ -168,7 +184,11 @@ function beep(times = 3) {
   }
 }
 
-const vibrate = (pattern) => navigator.vibrate?.(pattern);
+// Before the first real tap the browser blocks vibration and logs an error, for example after a reload during rest.
+const vibrate = (pattern) => {
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  navigator.vibrate?.(pattern);
+};
 
 let wakeLock = null;
 async function keepScreenOn(on) {
@@ -219,7 +239,7 @@ function completeSet() {
   }
   editingSetIndex = null;
   persist();
-  render();
+  show('phase');
 }
 
 function storeExerciseEntry() {
@@ -235,7 +255,9 @@ function storeExerciseEntry() {
   });
 }
 
-function rate(value) {
+function rate(value, faceButton) {
+  faceButton.classList.add('locked');
+  faceButton.closest('.faces').classList.add('has-choice');
   const exercise = session.exercise;
   exercise.rating = value;
   exercise.recommendation = recommendNext(exercise.sets, value);
@@ -243,7 +265,7 @@ function rate(value) {
   storeExerciseEntry();
   vibrate(value >= 4 ? [30, 60, 30] : 30);
   persist();
-  render();
+  show('rate');
 }
 
 function leaveExercise() {
@@ -264,7 +286,7 @@ function finishRestEarly() {
     session.exercise.phase = 'set';
     session.restEndsAt = null;
     persist();
-    render();
+    show('phase');
   }
 }
 
@@ -277,9 +299,11 @@ function tick() {
     element.textContent = remaining > 0 ? formatClock(remaining) : 'Klar!';
   }
   for (const element of document.querySelectorAll('[data-timer-ring]')) {
-    const fraction = remaining > 0 ? remaining / REST_MS : 0;
-    element.style.strokeDashoffset = String(1 - fraction);
-    element.closest('.ring')?.classList.toggle('ending', remaining !== null && remaining < 10_000);
+    element.style.strokeDashoffset = String(1 - (remaining > 0 ? remaining / REST_MS : 0));
+  }
+  for (const element of document.querySelectorAll('[data-rest-dial]')) {
+    element.classList.toggle('ending', remaining !== null && remaining > 0 && remaining < 10_000);
+    element.classList.toggle('ready', remaining !== null && remaining <= 0);
   }
   for (const element of document.querySelectorAll('[data-timer-pill]')) {
     element.hidden = !(remaining > -5_000 && session.restEndsAt);
@@ -295,7 +319,7 @@ function tick() {
     if (session.exercise?.phase === 'rest') {
       session.exercise.phase = 'set';
       persist();
-      render();
+      show('phase');
     }
   }
   if (session.restEndsAt && remaining < -5_000) {
@@ -307,22 +331,42 @@ setInterval(tick, 250);
 
 // ---------- Navigation ----------
 
-const PARENT_SCREENS = { list: 'home', summary: 'home', menu: 'home', machines: 'menu', machine: 'machines', statistics: 'menu', export: 'menu' };
+const PARENT_SCREENS = {
+  list: 'home',
+  summary: 'home',
+  menu: 'home',
+  machines: 'menu',
+  machine: 'machines',
+  statistics: 'menu',
+  export: 'menu',
+  theme: 'menu',
+};
 const parentByScreen = { ...PARENT_SCREENS };
 
-function navigate(nextScreen, parentScreen = PARENT_SCREENS[nextScreen]) {
-  if (parentScreen) parentByScreen[nextScreen] = parentScreen;
+// kind tells the theme how to animate; see js/themes/index.js.
+function show(kind) {
+  activeTheme.transition({
+    kind,
+    container: appElement,
+    update: () => {
+      render({ entering: true, kind });
+      window.scrollTo(0, 0);
+    },
+  });
+}
+
+function navigate(nextScreen, { parent = PARENT_SCREENS[nextScreen], kind = 'forward' } = {}) {
+  if (parent) parentByScreen[nextScreen] = parent;
   screen = nextScreen;
   keepScreenOn(screen === 'exercise' || screen === 'list');
-  render();
-  window.scrollTo(0, 0);
+  show(kind);
 }
 
 function goBack() {
   if (screen === 'exercise') {
-    if (leaveExercise()) navigate('list');
+    if (leaveExercise()) navigate('list', { kind: 'back' });
   } else if (parentByScreen[screen]) {
-    navigate(parentByScreen[screen]);
+    navigate(parentByScreen[screen], { kind: 'back' });
   }
 }
 
@@ -346,8 +390,10 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Rendering ----------
 
+const SKIP_ICON = '<svg class="skip-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3l6 5-6 5zM8 3l6 5-6 5z"/></svg>';
+
 const restPill = () => isTestMode()
-  ? `<button class="rest-pill" data-timer-pill data-action="skip-time" hidden><span class="dot"></span><span data-timer-text></span><span class="skip-icon">⏩</span></button>`
+  ? `<button class="rest-pill" data-timer-pill data-action="skip-time" aria-label="Hopp over tiden" hidden><span class="dot"></span><span data-timer-text></span>${SKIP_ICON}</button>`
   : `<div class="rest-pill" data-timer-pill hidden><span class="dot"></span><span data-timer-text></span></div>`;
 
 const topbar = (title, subtitle = '', showRestPill = true) => `
@@ -371,7 +417,6 @@ function renderHome() {
 
   return `
     <section class="home">
-      <div class="body-backdrop" data-body-stage></div>
       <div class="home-top">
         <div class="home-bar">
           <button class="icon-button" data-action="menu" aria-label="Meny">
@@ -379,29 +424,32 @@ function renderHome() {
           </button>
         </div>
         <div class="stats" data-action="home-statistics" role="button" aria-label="Vis statistikk">
-          <div class="stat">
+          <div class="stat" style="--i:0">
             <div class="week-dots">${weekDots}</div>
             <span>${sessionsThisWeek} av ${WEEKLY_SESSION_GOAL} denne uka</span>
           </div>
-          <div class="stat"><strong>${sessionsLast30}</strong><span>økter på 30 dager</span></div>
-          <div class="stat"><strong>${lastDate ? formatRecentDay(lastDate) : '–'}</strong><span>siste økt</span></div>
+          <div class="stat" style="--i:1"><strong data-count="${sessionsLast30}">${sessionsLast30}</strong><span>økter på 30 dager</span></div>
+          <div class="stat" style="--i:2"><strong>${lastDate ? formatRecentDayHtml(lastDate) : '–'}</strong><span>siste økt</span></div>
         </div>
       </div>
-      <button class="start-button" data-action="start">
-        <span class="start-ring"></span>
-        <span class="start-label">START</span>
-      </button>
-      <div class="body-frame" data-body-frame>
-        <div class="hero-caption">Muskler trent siste 7 dager</div>
+      <div class="start-zone">${activeTheme.startButton({ sessionsThisWeek, weeklyGoal: WEEKLY_SESSION_GOAL })}</div>
+      <div class="home-figure">
+        <div class="figure-canvas" data-body-stage></div>
+        <div class="body-frame" data-body-frame></div>
+        ${activeTheme.figureOverlay()}
+        <div class="hero-caption">
+          <p>Muskler trent siste 7 dager</p>
+          <div class="heat-legend"><i></i><span>lite → mye</span></div>
+        </div>
       </div>
     </section>`;
 }
 
-function machineCard(exercise, { action, doneToday = false, showTarget = false }) {
+function machineCard(exercise, index, { action, doneToday = false, showTarget = false }) {
   const latest = latestEntry(exercise.id);
   const next = latest?.recommendation;
   return `
-    <button class="machine-card ${doneToday ? 'done' : ''}" data-action="${action}" data-id="${exercise.id}">
+    <button class="machine-card ${doneToday ? 'done' : ''}" data-action="${action}" data-id="${exercise.id}" style="--i:${Math.min(index, 11)}">
       <div class="machine-art">${machineIllustration(exercise.id)}</div>
       <div class="machine-info">
         <h3>${escapeHtml(exercise.name)}</h3>
@@ -414,28 +462,37 @@ function machineCard(exercise, { action, doneToday = false, showTarget = false }
 }
 
 function renderList() {
-  const cards = sortedExercises().map(({ exercise, doneToday }) => machineCard(exercise, { action: 'choose', doneToday, showTarget: true }));
+  const exercises = sortedExercises();
+  const cards = exercises.map(({ exercise, doneToday }, index) => machineCard(exercise, index, { action: 'choose', doneToday, showTarget: true }));
+  const doneCount = exercises.filter(({ doneToday }) => doneToday).length;
   return `
-    ${topbar('Velg apparat')}
+    ${topbar('Velg apparat', doneCount ? `${doneCount} ferdig i dag` : `${exercises.length} apparater`)}
     <section class="machine-grid">
       ${cards.join('')}
-      <button class="machine-card add-card" data-action="add-exercise">
+      <button class="machine-card add-card" data-action="add-exercise" style="--i:${Math.min(cards.length, 11)}">
         <span class="add-plus">+</span><span>Nytt apparat</span>
       </button>
     </section>
     <div class="bottom-bar"><button class="button secondary wide" data-action="finish-day">Ferdig for i dag</button></div>`;
 }
 
-const stepper = (field, value, unit, step) => `
-  <div class="stepper" data-field="${field}">
-    <button class="step-button" data-action="step" data-field="${field}" data-step="${-step}" aria-label="Mindre">−</button>
-    <div class="step-value"><span data-value="${field}">${value}</span><small>${unit}</small></div>
-    <button class="step-button" data-action="step" data-field="${field}" data-step="${step}" aria-label="Mer">+</button>
+const stepper = (field, label, value, unit, step) => `
+  <div class="stepper" data-stepper="${field}">
+    <span class="stepper-label">${label}</span>
+    <div class="stepper-row">
+      <button class="step-button" data-action="step" data-field="${field}" data-step="${-step}" aria-label="${label} ned">
+        <svg viewBox="0 0 18 18"><path d="M3 9h12"/></svg>
+      </button>
+      <div class="step-value"><span data-value="${field}">${value}</span><small>${unit}</small></div>
+      <button class="step-button" data-action="step" data-field="${field}" data-step="${step}" aria-label="${label} opp">
+        <svg viewBox="0 0 18 18"><path d="M3 9h12M9 3v12"/></svg>
+      </button>
+    </div>
   </div>`;
 
 function doneSetChips(exercise) {
   return `<div class="done-sets">${exercise.sets.map((set, index) => `
-    <button class="set-chip ${editingSetIndex === index ? 'editing' : ''}" data-action="edit-set" data-index="${index}">
+    <button class="set-chip ${editingSetIndex === index ? 'editing' : ''}" data-action="edit-set" data-index="${index}" style="--i:${index}">
       <span class="set-chip-label">Sett ${index + 1}</span>
       <span class="set-chip-value">${set.w} kg × ${set.r}</span>
       <svg viewBox="0 0 24 24" class="pencil"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>
@@ -443,8 +500,11 @@ function doneSetChips(exercise) {
   </div>
   ${editingSetIndex !== null ? `
     <div class="edit-panel" data-edit-index="${editingSetIndex}">
-      ${stepper('edit-w', exercise.sets[editingSetIndex].w, 'kg', WEIGHT_STEP)}
-      ${stepper('edit-r', exercise.sets[editingSetIndex].r, 'reps', 1)}
+      <span class="edit-title">Endre sett ${editingSetIndex + 1}</span>
+      <div class="steppers">
+        ${stepper('edit-w', 'Vekt', exercise.sets[editingSetIndex].w, 'kg', WEIGHT_STEP)}
+        ${stepper('edit-r', 'Reps', exercise.sets[editingSetIndex].r, 'reps', 1)}
+      </div>
       <button class="button secondary wide" data-action="close-edit">Lagre</button>
     </div>` : ''}`;
 }
@@ -456,6 +516,25 @@ function setDots(exercise) {
   }).join('')}</div>`;
 }
 
+function muscleLegend(definition) {
+  const row = (className, label, muscles) => muscles.length ? `
+    <div class="muscle-legend-row ${className}"><span class="legend-dot"></span><span class="legend-label">${label}</span><span>${muscleList(muscles)}</span></div>` : '';
+  return `<div class="muscle-legend">${row('primary', 'Primær', definition.primary)}${row('secondary', 'Sekundær', definition.secondary)}</div>`;
+}
+
+// The container the 3D figure is mounted in.
+const figureStage = (className, definition = null) => `
+  <div class="body-stage ${className}" data-body-stage>
+    <div class="body-frame" data-body-frame></div>
+    ${definition ? muscleLegend(definition) : ''}
+    ${activeTheme.figureOverlay()}
+  </div>`;
+
+function changeChip(change, suffix = '') {
+  const direction = change > 0.0005 ? 'up' : change < -0.0005 ? 'down' : 'flat';
+  return `<span class="change-chip ${direction}"><span class="arrow">${{ up: '▲', down: '▼', flat: '■' }[direction]}</span>${formatPercent(change)}${suffix}</span>`;
+}
+
 function renderExercise() {
   const exercise = session.exercise;
   const definition = findExercise(exercise.exerciseId);
@@ -465,40 +544,33 @@ function renderExercise() {
   if (exercise.phase === 'rest') {
     return `${header}
       <section class="rest">
-        <div class="ring">
-          <svg viewBox="0 0 220 220">
-            <defs><linearGradient id="ring-gradient" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#3ee8ff"/><stop offset="1" stop-color="#b96bff"/></linearGradient></defs>
-            <circle class="ring-track" cx="110" cy="110" r="96"/>
-            <circle class="ring-progress" data-timer-ring cx="110" cy="110" r="96" pathLength="1"/>
-          </svg>
-          <div class="ring-center">
-            <span class="ring-time" data-timer-text></span>
-            <span class="ring-label">Pause før sett ${exercise.sets.length + 1}</span>
+        <div class="rest-dial-zone">${activeTheme.restDial({ label: `Pause før sett ${exercise.sets.length + 1}` })}</div>
+        <div class="rest-side">
+          ${setDots(exercise)}
+          ${doneSetChips(exercise)}
+          <div class="actions">
+            ${isTestMode() ? `<button class="button test wide" data-action="skip-time">${SKIP_ICON}Hopp over tiden</button>` : ''}
+            <button class="button primary wide" data-action="skip-rest">Start sett ${exercise.sets.length + 1} nå</button>
           </div>
-        </div>
-        ${setDots(exercise)}
-        ${doneSetChips(exercise)}
-        <div class="actions">
-          ${isTestMode() ? '<button class="button test wide" data-action="skip-time">⏩ Hopp over tiden</button>' : ''}
-          <button class="button secondary wide" data-action="skip-rest">Start sett ${exercise.sets.length + 1} nå</button>
         </div>
       </section>`;
   }
 
   if (exercise.phase === 'rate') {
     return `${header}
-      <section class="exercise">
-        <div class="body-stage small"></div>
-        <h2 class="center-title">Hvordan gikk det?</h2>
-        <div class="faces">${RATINGS.map((rating) => `
-          <button class="face" data-action="rate" data-value="${rating.value}" style="--face-color:${rating.color}">
-            <svg viewBox="-20 -20 40 40"><circle r="17"/><circle class="eye" cx="-6" cy="-4" r="2.2"/><circle class="eye" cx="6" cy="-4" r="2.2"/><path class="mouth" d="${rating.mouth}"/></svg>
-            <span>${rating.label}</span>
-          </button>`).join('')}
+      <section class="exercise rate-phase">
+        ${figureStage('small', definition)}
+        <div class="exercise-controls">
+          <h2 class="center-title">Hvordan gikk det?</h2>
+          <div class="faces" role="group" aria-label="Vurdering">${RATINGS.map((rating, index) => `
+            <button class="face" data-action="rate" data-value="${rating.value}" style="--face-color:${activeTheme.ratingColor(rating.value)}; --i:${index}">
+              <span class="face-icon">${activeTheme.faceIcon(rating.value)}</span>
+              <span class="face-label">${rating.label}</span>
+            </button>`).join('')}
+          </div>
+          <div class="rest-inline">${restPill()}</div>
+          ${doneSetChips(exercise)}
         </div>
-        <div class="rest-inline">${restPill()}</div>
-        ${doneSetChips(exercise)}
       </section>`;
   }
 
@@ -511,48 +583,55 @@ function renderExercise() {
       .reduce((latest, entry) => (!latest || entry.date > latest.date ? entry : latest), null);
     const loadBefore = previousEntry ? totalLoad(previousEntry.sets) : null;
     const maxLoad = Math.max(loadToday, loadNext, loadBefore ?? 0);
-    const bar = (label, value, className) => `
+    const rows = [
+      ...(loadBefore !== null ? [['Forrige', loadBefore, 'before']] : []),
+      ['I dag', loadToday, 'today'],
+      ['Neste', loadNext, 'next'],
+    ];
+    const bar = ([label, value, className], index) => `
       <div class="load-row"><span>${label}</span>
-        <div class="load-track"><div class="load-fill ${className}" style="--fill:${value / maxLoad}"></div></div>
-        <strong>${Math.round(value)} kg</strong></div>`;
+        <div class="load-track"><div class="load-fill ${className}" style="--fill:${(value / maxLoad).toFixed(4)}; --i:${index}"></div></div>
+        <strong><span data-count="${Math.round(value)}">${Math.round(value).toLocaleString('nb-NO')}</span> kg</strong></div>`;
     const explanation = {
       weight: `${recommendation.targetChange > 0 ? '+' : '−'}${WEIGHT_STEP} kg ga nærmest målet på ${formatPercent(recommendation.targetChange)} total belastning.`,
       reps: `${recommendation.targetChange > 0 ? '1 rep mer' : '1 rep mindre'} per sett ga nærmest målet på ${formatPercent(recommendation.targetChange)} total belastning.`,
       same: 'Hold samme vekt og reps til det kjennes bra.',
     }[recommendation.kind];
     return `${header}
-      <section class="exercise">
-        <div class="body-stage small"></div>
-        <div class="recommendation ${recommendation.kind}">
-          <span class="eyebrow">Neste gang</span>
-          <div class="recommendation-main">${formatRecommendation(recommendation.sets)}</div>
-          <span class="change">${formatPercent(recommendation.change)} total belastning</span>
-          <p class="muted">${explanation}</p>
-        </div>
-        <div class="loads">
-          ${loadBefore !== null ? bar('Forrige', loadBefore, 'before') : ''}
-          ${bar('I dag', loadToday, 'today')}
-          ${bar('Neste', loadNext, 'next')}
-        </div>
-        <div class="rest-inline">${restPill()}</div>
-        <div class="actions">
-          <button class="button primary wide" data-action="next-exercise">Neste apparat</button>
-          <button class="button secondary wide" data-action="finish-day">Ferdig for i dag</button>
+      <section class="exercise result-phase">
+        ${figureStage('small')}
+        <div class="exercise-controls">
+          <div class="recommendation ${recommendation.kind}">
+            <span class="eyebrow">Neste gang</span>
+            <div class="recommendation-main">${formatRecommendation(recommendation.sets, exercise.sets)}</div>
+            ${changeChip(recommendation.change, ' total belastning')}
+            <p class="muted">${explanation}</p>
+          </div>
+          <div class="loads">${rows.map(bar).join('')}</div>
+          <div class="rest-inline">${restPill()}</div>
+          <div class="actions">
+            <button class="button primary wide" data-action="next-exercise">Neste apparat</button>
+            <button class="button secondary wide" data-action="finish-day">Ferdig for i dag</button>
+          </div>
         </div>
       </section>`;
   }
 
   const setIndex = exercise.sets.length;
   const planned = exercise.plan[setIndex];
+  const target = previous?.recommendation && previous.recommendation.kind !== 'same' ? `<b>Mål: ${planned.w} kg × ${planned.r}</b>` : 'Som forrige gang';
   return `${header}
-    <section class="exercise">
-      <div class="body-stage"></div>
-      ${setDots(exercise)}
-      <div class="set-label">Sett ${setIndex + 1} av ${SETS_PER_EXERCISE}</div>
-      ${stepper('w', exercise.draft.w, 'kg', WEIGHT_STEP)}
-      ${stepper('r', exercise.draft.r, 'reps', 1)}
-      <p class="hint">${previous?.recommendation && previous.recommendation.kind !== 'same' ? `Mål: ${planned.w} kg × ${planned.r}` : 'Som forrige gang'}${previous ? ` · Sist: ${formatSetsShort(previous.sets)}` : ''}</p>
-      <button class="done-button" data-action="complete-set">Ferdig</button>
+    <section class="exercise set-phase">
+      ${figureStage('', definition)}
+      <div class="exercise-controls">
+        <div class="set-progress">${setDots(exercise)}<span class="set-label">Sett <b>${setIndex + 1}</b> av ${SETS_PER_EXERCISE}</span></div>
+        <div class="steppers">
+          ${stepper('w', 'Vekt', exercise.draft.w, 'kg', WEIGHT_STEP)}
+          ${stepper('r', 'Reps', exercise.draft.r, 'reps', 1)}
+        </div>
+        <p class="hint">${target}${previous ? ` · Sist: ${formatSetsShort(previous.sets)}` : ''}</p>
+        <button class="done-button" data-action="complete-set">Ferdig</button>
+      </div>
     </section>`;
 }
 
@@ -570,13 +649,11 @@ function sortedHistory(exerciseId) {
 }
 
 /** Change in total load from the second-newest to the newest of the entries. */
-function changeChip(entries) {
+function historyChangeChip(entries) {
   const latest = entries.at(-1);
   const previous = entries.at(-2);
   if (!previous) return '<span class="change-chip">Første gang</span>';
-  const change = totalLoad(latest.sets) / totalLoad(previous.sets) - 1;
-  const direction = change > 0.0005 ? 'up' : change < -0.0005 ? 'down' : 'flat';
-  return `<span class="change-chip ${direction}"><span class="arrow">${{ up: '▲', down: '▼', flat: '■' }[direction]}</span>${formatPercent(change)}</span>`;
+  return changeChip(totalLoad(latest.sets) / totalLoad(previous.sets) - 1);
 }
 
 function progressCardHeader(exerciseId, entries, setsLabel) {
@@ -584,9 +661,9 @@ function progressCardHeader(exerciseId, entries, setsLabel) {
     <header>
       <div>
         <h3>${escapeHtml(findExercise(exerciseId)?.name ?? exerciseId)}</h3>
-        <p class="muted">${setsLabel}: ${formatSetsShort(entries.at(-1).sets)}</p>
+        <p class="muted">${setsLabel}: <span class="no-wrap">${formatSetsShort(entries.at(-1).sets)}</span></p>
       </div>
-      ${changeChip(entries)}
+      ${historyChangeChip(entries)}
     </header>`;
 }
 
@@ -600,7 +677,7 @@ function renderSummary() {
     const history = sortedHistory(entry.exerciseId).filter((other) => other.date <= entry.date).slice(-SUMMARY_DATA_POINTS);
     const delay = 0.25 + index * 0.18;
     return `
-      <article class="progress-card" style="animation-delay:${delay}s">
+      <article class="progress-card" style="--delay:${delay}s; --i:${index}">
         ${progressCardHeader(entry.exerciseId, history, 'I dag')}
         ${progressChart(history, { delaySeconds: delay + 0.2, today: todayString() })}
       </article>`;
@@ -610,9 +687,9 @@ function renderSummary() {
     ${topbar('Økta er ferdig', `${weekday[0].toUpperCase()}${weekday.slice(1)} ${formatDay(todayString())}`)}
     <section class="summary">
       <div class="summary-stats">
-        <div class="stat"><strong>${entries.length}</strong><span>apparater</span></div>
-        <div class="stat"><strong>${setCount}</strong><span>sett</span></div>
-        <div class="stat"><strong>${Math.round(loadToday).toLocaleString('nb-NO')}</strong><span>kg løftet totalt</span></div>
+        <div class="stat" style="--i:0"><strong data-count="${entries.length}">${entries.length}</strong><span>apparater</span></div>
+        <div class="stat" style="--i:1"><strong data-count="${setCount}">${setCount}</strong><span>sett</span></div>
+        <div class="stat" style="--i:2"><strong data-count="${Math.round(loadToday)}">${Math.round(loadToday).toLocaleString('nb-NO')}</strong><span>kg løftet totalt</span></div>
       </div>
       ${cards.join('')}
       <button class="button primary wide" data-action="home">Til start</button>
@@ -669,7 +746,7 @@ function renderStatistics() {
   const loadTotal = entries.reduce((sum, entry) => sum + totalLoad(entry.sets), 0);
 
   const cards = exercisesWithHistory.map(({ exercise }, index) => `
-    <article class="progress-card" data-statistics-card="${exercise.id}" style="animation-delay:${0.15 + index * 0.08}s">
+    <article class="progress-card" data-statistics-card="${exercise.id}" style="--delay:${0.15 + index * 0.08}s; --i:${index}">
       ${statisticsCardContent(exercise.id, { animate: true, delaySeconds: 0.3 + index * 0.08 })}
     </article>`);
 
@@ -677,9 +754,9 @@ function renderStatistics() {
     ${topbar('Statistikk', 'Total belastning per apparat')}
     <section class="summary statistics">
       <div class="summary-stats">
-        <div class="stat"><strong>${sessionDates().length}</strong><span>økter</span></div>
-        <div class="stat"><strong>${setCount.toLocaleString('nb-NO')}</strong><span>sett</span></div>
-        <div class="stat"><strong>${Math.round(loadTotal / 1000).toLocaleString('nb-NO')} tonn</strong><span>løftet totalt</span></div>
+        <div class="stat" style="--i:0"><strong data-count="${sessionDates().length}">${sessionDates().length}</strong><span>økter</span></div>
+        <div class="stat" style="--i:1"><strong data-count="${setCount}">${setCount.toLocaleString('nb-NO')}</strong><span>sett</span></div>
+        <div class="stat" style="--i:2"><strong><span data-count="${Math.round(loadTotal / 1000)}">${Math.round(loadTotal / 1000).toLocaleString('nb-NO')}</span><small>tonn</small></strong><span>løftet totalt</span></div>
       </div>
       <div class="statistics-controls">
         ${windowSizeControl()}
@@ -690,7 +767,7 @@ function renderStatistics() {
 }
 
 function updateStatisticsCard(exerciseId) {
-  const card = appElement.querySelector(`[data-statistics-card="${exerciseId}"]`);
+  const card = currentView().querySelector(`[data-statistics-card="${exerciseId}"]`);
   if (card) card.innerHTML = statisticsCardContent(exerciseId, { animate: false });
 }
 
@@ -759,6 +836,7 @@ const MENU_ICONS = {
   statistics: '<path d="M4 19h16M5 15l4-5 4 3 6-7"/>',
   export: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   testMode: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9"/>',
+  theme: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
 };
 
 function renderMenu() {
@@ -766,12 +844,13 @@ function renderMenu() {
     { action: 'machines', icon: MENU_ICONS.machines, title: 'Apparater', description: 'Muskler og progresjon per apparat' },
     { action: 'statistics', icon: MENU_ICONS.statistics, title: 'Statistikk', description: 'Progresjon for alle apparater' },
     { action: 'export', icon: MENU_ICONS.export, title: 'Eksporter til logg', description: 'Kopier økter til log.md' },
+    { action: 'theme', icon: MENU_ICONS.theme, title: 'Tema', description: `${THEMES[theme].label} er valgt` },
     ...(isTestMode() ? [] : [{ action: 'test-mode', icon: MENU_ICONS.testMode, title: 'Testmodus', description: 'Prøv en økt uten å lagre' }]),
   ];
   return `
     ${topbar('Meny')}
-    <nav class="menu-list">${items.map((item) => `
-      <button class="menu-item" data-action="${item.action}">
+    <nav class="menu-list">${items.map((item, index) => `
+      <button class="menu-item" data-action="${item.action}" style="--i:${index}">
         <span class="menu-icon"><svg viewBox="0 0 24 24">${item.icon}</svg></span>
         <span class="menu-text"><strong>${item.title}</strong><span>${item.description}</span></span>
         <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
@@ -779,8 +858,20 @@ function renderMenu() {
     </nav>`;
 }
 
+function renderTheme() {
+  const options = Object.entries(THEMES).map(([name, option], index) => `
+    <button class="theme-option" data-action="choose-theme" data-theme-name="${name}" aria-pressed="${name === theme}" style="--i:${index}">
+      <span class="theme-swatches">${option.swatches.map((color) => `<span style="background:${color}"></span>`).join('')}</span>
+      <span class="menu-text"><strong>${option.label}</strong><span>${option.description}</span></span>
+      <span class="theme-check" aria-hidden="true"></span>
+    </button>`).join('');
+  return `
+    ${topbar('Tema')}
+    <section class="menu-list">${options}</section>`;
+}
+
 function renderMachines() {
-  const cards = sortedExercises().map(({ exercise }) => machineCard(exercise, { action: 'machine' }));
+  const cards = sortedExercises().map(({ exercise }, index) => machineCard(exercise, index, { action: 'machine' }));
   return `
     ${topbar('Apparater', 'Trykk for muskler og progresjon')}
     <section class="machine-grid machines">${cards.join('')}</section>`;
@@ -788,23 +879,17 @@ function renderMachines() {
 
 function renderMachine() {
   const exercise = findExercise(selectedMachineId);
-  const legendRow = (className, label, muscles) => muscles.length ? `
-    <div class="muscle-legend-row"><span class="legend-dot ${className}"></span><span class="muted">${label}</span><span>${muscleList(muscles)}</span></div>` : '';
   const chart = latestEntry(exercise.id)
     ? `
       <div class="statistics-controls">${windowSizeControl()}</div>
-      <article class="progress-card" data-statistics-card="${exercise.id}" style="animation-delay:0.15s">
+      <article class="progress-card" data-statistics-card="${exercise.id}" style="--delay:0.15s; --i:0">
         ${statisticsCardContent(exercise.id, { animate: true, delaySeconds: 0.3 })}
       </article>`
     : '<p class="muted empty-history">Ingen økter registrert på dette apparatet ennå.</p>';
   return `
     ${topbar(exercise.name, muscleList(exercise.primary))}
     <section class="machine-detail">
-      <div class="body-stage machine-body"></div>
-      <div class="muscle-legend">
-        ${legendRow('primary', 'Primær', exercise.primary)}
-        ${legendRow('secondary', 'Sekundær', exercise.secondary)}
-      </div>
+      ${figureStage('machine-body', exercise)}
       ${chart}
     </section>`;
 }
@@ -820,8 +905,8 @@ function renderExport() {
   const dates = [...new Set(appEntries().map((entry) => entry.date.slice(0, 10)))].sort().reverse().slice(0, 8);
   return `
     ${topbar('Eksporter til logg', 'Kopier og lim inn i log.md')}
-    <section class="export-list">${dates.length ? '' : '<p class="muted">Ingen økter registrert i appen ennå.</p>'}${dates.map((date) => `
-      <article class="export-card">
+    <section class="export-list">${dates.length ? '' : '<p class="muted">Ingen økter registrert i appen ennå.</p>'}${dates.map((date, index) => `
+      <article class="export-card" style="--i:${index}">
         <pre>${escapeHtml(exportText(date))}</pre>
         <button class="button secondary" data-action="copy" data-date="${date}">Kopier</button>
       </article>`).join('')}
@@ -844,7 +929,8 @@ function renderTestBanner() {
   document.documentElement.style.setProperty('--banner-height', `${banner.offsetHeight}px`);
 }
 
-function render() {
+// Replaces the current view. A view that a theme transition is animating away keeps its place.
+function render({ entering = false, kind = 'none' } = {}) {
   renderTestBanner();
   const renderers = {
     home: renderHome,
@@ -856,26 +942,44 @@ function render() {
     menu: renderMenu,
     machines: renderMachines,
     machine: renderMachine,
+    theme: renderTheme,
   };
   if (screen === 'exercise' && !session.exercise) screen = 'list';
   appElement.className = `screen-${screen}`;
-  appElement.innerHTML = renderers[screen]();
+  currentView()?.remove();
+  const view = document.createElement('div');
+  view.className = `view screen-${screen}${entering ? ' is-entering' : ''}`;
+  view.innerHTML = renderers[screen]();
+  appElement.append(view);
 
-  const stage = appElement.querySelector('.body-stage, [data-body-stage]');
+  // The canvas moves to the new view, so a view that is still animating away keeps a still copy.
+  const leavingCanvas = appElement.querySelector('.view.leaving .body-canvas');
+  if (leavingCanvas) leavingCanvas.replaceWith(body.snapshot());
+
+  const stage = view.querySelector('[data-body-stage]');
   if (stage) {
     if (screen === 'home') body.heatmap(weeklyMuscleHeat());
     else {
       const definition = findExercise(screen === 'machine' ? selectedMachineId : session.exercise.exerciseId);
       body.highlight(definition.primary, definition.secondary);
     }
-    body.mount(stage, appElement.querySelector('[data-body-frame]') ?? stage);
+    body.mount(stage, view.querySelector('[data-body-frame]') ?? stage);
   } else {
     body.stop();
   }
   tick();
+  activeTheme.enter(view, {
+    screen,
+    phase: screen === 'exercise' ? session.exercise.phase : null,
+    kind,
+    entering,
+    rating: session.exercise?.rating ?? null,
+    restRemainingMs: () => (session.restEndsAt ? session.restEndsAt - Date.now() : null),
+    restTotalMs: REST_MS,
+  });
 }
 
-function updateValues() {
+function updateValues(direction = 0) {
   const exercise = session.exercise;
   const values = {
     w: exercise.draft?.w,
@@ -883,8 +987,10 @@ function updateValues() {
     'edit-w': exercise.sets[editingSetIndex]?.w,
     'edit-r': exercise.sets[editingSetIndex]?.r,
   };
-  for (const element of appElement.querySelectorAll('[data-value]')) element.textContent = values[element.dataset.value];
-  appElement.querySelectorAll('.set-chip').forEach((chip, index) => {
+  for (const element of currentView().querySelectorAll('[data-value]')) {
+    rollNumber(element, values[element.dataset.value], direction, activeTheme.rollOptions);
+  }
+  currentView().querySelectorAll('.set-chip').forEach((chip, index) => {
     chip.querySelector('.set-chip-value').textContent = `${exercise.sets[index].w} kg × ${exercise.sets[index].r}`;
   });
 }
@@ -892,12 +998,18 @@ function updateValues() {
 function step(field, amount) {
   const exercise = session.exercise;
   const minimum = { w: 0, r: 1 };
-  if (field === 'w' || field === 'r') {
-    exercise.draft[field] = Math.max(minimum[field], exercise.draft[field] + amount);
-  } else {
-    const key = field.slice(-1);
-    const set = exercise.sets[editingSetIndex];
-    set[key] = Math.max(minimum[key], set[key] + amount);
+  const key = field.slice(-1);
+  const values = field === key ? exercise.draft : exercise.sets[editingSetIndex];
+  const nextValue = Math.max(minimum[key], values[key] + amount);
+  if (nextValue === values[key]) {
+    const stepperElement = currentView().querySelector(`[data-stepper="${field}"]`);
+    stepperElement?.classList.remove('bump');
+    void stepperElement?.offsetWidth;
+    stepperElement?.classList.add('bump');
+    return;
+  }
+  values[key] = nextValue;
+  if (field !== key) {
     if (exercise.phase === 'rest' && editingSetIndex === exercise.sets.length - 1) {
       exercise.draft = draftForSet(exercise, exercise.sets.length);
     }
@@ -908,14 +1020,14 @@ function step(field, amount) {
   }
   vibrate(8);
   persist();
-  updateValues();
+  updateValues(Math.sign(amount));
 }
 
 // ---------- Events ----------
 
 const actions = {
   back: () => goBack(),
-  start: () => navigate('list'),
+  start: () => navigate('list', { kind: 'start' }),
   export: () => navigate('export'),
   choose: (target) => startExercise(target.dataset.id),
   step: (target) => step(target.dataset.field, Number(target.dataset.step)),
@@ -930,7 +1042,7 @@ const actions = {
     editingSetIndex = null;
     render();
   },
-  rate: (target) => rate(Number(target.dataset.value)),
+  rate: (target) => rate(Number(target.dataset.value), target),
   'next-exercise': () => {
     leaveExercise();
     navigate('list');
@@ -939,11 +1051,19 @@ const actions = {
     if (!leaveExercise()) return;
     navigate(todaysEntries().length ? 'summary' : 'home');
   },
-  home: () => navigate('home'),
+  home: () => navigate('home', { kind: 'back' }),
   statistics: () => navigate('statistics'),
-  'home-statistics': () => navigate('statistics', 'home'),
+  'home-statistics': () => navigate('statistics', { parent: 'home' }),
   menu: () => navigate('menu'),
   machines: () => navigate('machines'),
+  theme: () => navigate('theme'),
+  // The 3D figure is built with the theme's colours, so a new theme needs a reload.
+  'choose-theme': (target) => {
+    const name = target.dataset.themeName;
+    if (name === theme) return;
+    saveTheme(name);
+    location.reload();
+  },
   machine: (target) => {
     selectedMachineId = target.dataset.id;
     navigate('machine');
@@ -968,7 +1088,24 @@ const actions = {
 
 appElement.addEventListener('click', (event) => {
   const target = event.target.closest('[data-action]');
-  if (target) actions[target.dataset.action]?.(target);
+  if (!target) return;
+  activeTheme.press(target, event);
+  actions[target.dataset.action]?.(target);
+});
+
+// .is-pressed works like :active, which mobile browsers apply late or not at all.
+let pressedElement = null;
+document.addEventListener('pointerdown', (event) => {
+  pressedElement = event.target.closest('button, [role="button"], .chip');
+  pressedElement?.classList.add('is-pressed');
+});
+const releasePress = () => {
+  pressedElement?.classList.remove('is-pressed');
+  pressedElement = null;
+};
+for (const type of ['pointerup', 'pointercancel', 'dragstart']) document.addEventListener(type, releasePress);
+document.addEventListener('pointerout', (event) => {
+  if (event.target === pressedElement && !pressedElement.contains(event.relatedTarget)) releasePress();
 });
 
 // Holding a stepper button repeats the step.
@@ -1035,4 +1172,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js');
 }
 
-render();
+show('none');

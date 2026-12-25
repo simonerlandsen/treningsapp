@@ -23,3 +23,4 @@ Open <http://localhost:8765>.
 - `models/muscles.glb`: Z-Anatomy / BodyParts3D via hoik-muscle-model, CC BY-SA 4.0. See `models/CREDITS.md`.
 - `img/machines/`: Everkinetic, CC BY-SA 4.0. See `img/machines/CREDITS.md`.
 - `vendor/three/`: three.js, MIT. See `vendor/three/LICENSE`.
+- `fonts/`: Chakra Petch, JetBrains Mono and Plus Jakarta Sans, SIL OFL 1.1. See `fonts/CREDITS.md`.
