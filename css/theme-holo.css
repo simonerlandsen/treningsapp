@@ -61,6 +61,7 @@
   --muted: #86aeb8;
   --accent: var(--cyan);
   --on-accent: var(--abyss);
+  --danger: var(--alert);
   --positive: #7dffd9;
   --negative: var(--alert);
   --highlight: var(--amber);
@@ -1817,6 +1818,25 @@
     padding: 0 12px;
     letter-spacing: 0.12em;
     white-space: nowrap;
+  }
+
+  .dialog-choices .button {
+    letter-spacing: 0.08em;
+  }
+
+  .button.danger {
+    --bracket-color: var(--danger);
+    color: var(--danger);
+
+    &::before {
+      border-color: rgba(255, 61, 110, 0.4);
+      background: rgba(255, 61, 110, 0.06);
+    }
+
+    &.is-pressed::before {
+      border-color: var(--danger);
+      background: rgba(255, 61, 110, 0.16);
+    }
   }
 
   /* Test mode */

@@ -94,19 +94,45 @@ export function localDateTimeString(date = currentDate()) {
 
 export const todayString = () => localDateTimeString().slice(0, 10);
 
+// A deleted custom exercise that kept its history stays stored with hidden: true, so its entries keep a name.
+
+/** The exercises to choose from. */
 export function allExercises() {
+  return [...BUILT_IN_EXERCISES, ...data.customExercises.filter((exercise) => !exercise.hidden)];
+}
+
+/** Also the deleted exercises whose history was kept. */
+export function exercisesIncludingHidden() {
   return [...BUILT_IN_EXERCISES, ...data.customExercises];
 }
 
 export function findExercise(id) {
-  return allExercises().find((exercise) => exercise.id === id);
+  return exercisesIncludingHidden().find((exercise) => exercise.id === id);
 }
 
+/** A new custom exercise, or the deleted one with the same name, so its kept history comes back. */
 export function addCustomExercise(name, primary) {
+  const deletedWithSameName = data.customExercises.find((exercise) => exercise.hidden && exercise.name === name);
+  if (deletedWithSameName) {
+    delete deletedWithSameName.hidden;
+    deletedWithSameName.primary = primary;
+    save();
+    return deletedWithSameName;
+  }
   const exercise = { id: `custom-${Date.now()}`, name, primary, secondary: [], custom: true };
   data.customExercises.push(exercise);
   save();
   return exercise;
+}
+
+export function deleteCustomExercise(id, { keepHistory }) {
+  if (keepHistory) {
+    data.customExercises.find((exercise) => exercise.id === id).hidden = true;
+  } else {
+    data.customExercises = data.customExercises.filter((exercise) => exercise.id !== id);
+    data.entries = data.entries.filter((entry) => entry.exerciseId !== id);
+  }
+  save();
 }
 
 export function allEntries() {

@@ -10,6 +10,7 @@
   --muted: #8b96aa;
   --accent: #3ee8ff;
   --on-accent: #041015;
+  --danger: #ff6b7a;
   --positive: #3dffa8;
   --negative: #ff4d5e;
   --highlight: #ffa630;
@@ -1562,6 +1563,22 @@ dialog input[type='date'] {
   justify-content: flex-end;
 }
 
+.dialog-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dialog-choices .button {
+  padding: 12px 16px;
+  line-height: 1.25;
+}
+
+.button.danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
 /* ---------- Test mode ---------- */
 
 #test-banner {
@@ -1768,6 +1785,11 @@ dialog input[type='date'] {
 .empty-history {
   text-align: center;
   padding: 16px 0;
+}
+
+.delete-machine {
+  align-self: center;
+  margin-top: 8px;
 }
 
 /* ---------- Wide screens (unfolded phone) ---------- */

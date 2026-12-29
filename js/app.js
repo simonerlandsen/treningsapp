@@ -12,7 +12,9 @@ import {
   allExercises,
   currentDate,
   currentUser,
+  deleteCustomExercise,
   entriesFor,
+  exercisesIncludingHidden,
   findEntry,
   findExercise,
   hasActiveExercise,
@@ -750,7 +752,7 @@ const windowSizeControl = () => `
   </div>`;
 
 function renderStatistics() {
-  const exercisesWithHistory = allExercises()
+  const exercisesWithHistory = exercisesIncludingHidden()
     .map((exercise) => ({ exercise, latest: latestEntry(exercise.id) }))
     .filter(({ latest }) => latest)
     .sort((a, b) => b.latest.date.localeCompare(a.latest.date));
@@ -927,11 +929,13 @@ function renderMachine() {
         ${statisticsCardContent(exercise.id, { animate: true, delaySeconds: 0.3 })}
       </article>`
     : '<p class="muted empty-history">Ingen økter registrert på dette apparatet ennå.</p>';
+  const canDelete = exercise.custom && session.exercise?.exerciseId !== exercise.id;
   return `
     ${topbar(exercise.name, muscleList(exercise.primary))}
     <section class="machine-detail">
       ${figureStage('machine-body', exercise)}
       ${chart}
+      ${canDelete ? '<button class="button secondary danger delete-machine" data-action="delete-machine">Slett apparat</button>' : ''}
     </section>`;
 }
 
@@ -1131,6 +1135,7 @@ const actions = {
     target.textContent = 'Kopiert ✓';
   },
   'add-exercise': () => openNewExerciseDialog(),
+  'delete-machine': () => openDeleteMachineDialog(),
   'test-mode': () => openTestModeDialog(),
   // Test mode: behave as if the rest period has run out.
   'skip-time': () => {
@@ -1203,6 +1208,26 @@ function openNewExerciseDialog() {
     const muscles = [...form.querySelectorAll('input[name="muscle"]:checked')].map((input) => input.value);
     if (name) startExercise(addCustomExercise(name, muscles).id);
   };
+  dialog.showModal();
+}
+
+function openDeleteMachineDialog() {
+  const dialog = document.getElementById('delete-machine-dialog');
+  const exercise = findExercise(selectedMachineId);
+  const sessionCount = entriesFor(exercise.id).length;
+  dialog.querySelector('h2').textContent = `Slette ${exercise.name}?`;
+  dialog.querySelector('[data-delete-text]').textContent = sessionCount
+    ? `${sessionCount === 1 ? 'Én økt' : `${sessionCount} økter`} med dette apparatet ligger i loggen. Beholder du historikken, vises den fortsatt i Statistikk, og den kommer tilbake hvis du legger til et apparat med nøyaktig samme navn.`
+    : 'Ingen økter med dette apparatet ligger i loggen.';
+  dialog.querySelector('button[value="keep"]').hidden = !sessionCount;
+  dialog.querySelector('button[value="all"]').textContent = sessionCount ? 'Slett apparat og historikk' : 'Slett apparat';
+  dialog.onclose = () => {
+    if (dialog.returnValue !== 'all' && dialog.returnValue !== 'keep') return;
+    deleteCustomExercise(exercise.id, { keepHistory: dialog.returnValue === 'keep' });
+    statisticsOffsets.delete(exercise.id);
+    navigate('machines', { kind: 'back' });
+  };
+  dialog.returnValue = '';
   dialog.showModal();
 }
 
