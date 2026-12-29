@@ -19,6 +19,7 @@ export const MUSCLE_NAMES = {
 };
 
 // bodyweight: tracked in reps only, with no weight. startWeight: the first planned weight, if not 20 kg.
+// weightStep: the weight change per step, if not 5 kg.
 export const BUILT_IN_EXERCISES = [
   { id: 'chest-press', name: 'Brystpress', primary: ['chest'], secondary: ['frontDelts', 'triceps'] },
   { id: 'incline-press', name: 'Skrå brystpress', primary: ['chest'], secondary: ['frontDelts', 'triceps'] },
@@ -42,5 +43,5 @@ export const BUILT_IN_EXERCISES = [
   { id: 'chin-up', name: 'Chin-ups', primary: ['lats', 'biceps'], secondary: ['upperBack', 'forearms'], bodyweight: true },
   { id: 'assisted-pull-up', name: 'Pull-ups med strikk', primary: ['lats', 'upperBack'], secondary: ['biceps', 'rearDelts', 'forearms'], bodyweight: true },
   { id: 'assisted-chin-up', name: 'Chin-ups med strikk', primary: ['lats', 'biceps'], secondary: ['upperBack', 'forearms'], bodyweight: true },
-  { id: 'dumbbell-curl', name: 'Biceps-curl med manual', primary: ['biceps'], secondary: ['forearms'], startWeight: 10 },
+  { id: 'dumbbell-curl', name: 'Biceps-curl med manual', primary: ['biceps'], secondary: ['forearms'], startWeight: 4, weightStep: 1 },
 ];

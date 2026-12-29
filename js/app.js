@@ -144,6 +144,8 @@ const formatPercent = (fraction) => {
 const muscleList = (names) => names.map((name) => MUSCLE_NAMES[name]).join(' · ');
 
 const isBodyweight = (exerciseId) => Boolean(findExercise(exerciseId)?.bodyweight);
+const weightStepFor = (exerciseId) => findExercise(exerciseId)?.weightStep ?? WEIGHT_STEP;
+const recommendationOptions = (exerciseId) => ({ bodyweight: isBodyweight(exerciseId), weightStep: weightStepFor(exerciseId) });
 
 // ---------- Derived data ----------
 
@@ -287,7 +289,7 @@ function rate(value, faceButton) {
   faceButton.closest('.faces').classList.add('has-choice');
   const exercise = session.exercise;
   exercise.rating = value;
-  exercise.recommendation = recommendNext(exercise.sets, value, { bodyweight: isBodyweight(exercise.exerciseId) });
+  exercise.recommendation = recommendNext(exercise.sets, value, recommendationOptions(exercise.exerciseId));
   exercise.phase = 'result';
   storeExerciseEntry();
   vibrate(value >= 4 ? [30, 60, 30] : 30);
@@ -530,7 +532,7 @@ function doneSetChips(exercise) {
     <div class="edit-panel" data-edit-index="${editingSetIndex}">
       <span class="edit-title">Endre sett ${editingSetIndex + 1}</span>
       <div class="steppers ${isBodyweight(exercise.exerciseId) ? 'single' : ''}">
-        ${isBodyweight(exercise.exerciseId) ? '' : stepper('edit-w', 'Vekt', exercise.sets[editingSetIndex].w, 'kg', WEIGHT_STEP)}
+        ${isBodyweight(exercise.exerciseId) ? '' : stepper('edit-w', 'Vekt', exercise.sets[editingSetIndex].w, 'kg', weightStepFor(exercise.exerciseId))}
         ${stepper('edit-r', 'Reps', exercise.sets[editingSetIndex].r, 'reps', 1)}
       </div>
       <button class="button secondary wide" data-action="close-edit">Lagre</button>
@@ -626,7 +628,7 @@ function renderExercise() {
       reps: `${recommendation.targetChange > 0 ? '1 rep mer' : '1 rep mindre'} per sett.`,
       same: 'Hold samme antall reps til det kjennes bra.',
     }[recommendation.kind] : {
-      weight: `${recommendation.targetChange > 0 ? '+' : '−'}${WEIGHT_STEP} kg ga nærmest målet på ${formatPercent(recommendation.targetChange)} total belastning.`,
+      weight: `${recommendation.targetChange > 0 ? '+' : '−'}${weightStepFor(exercise.exerciseId)} kg ga nærmest målet på ${formatPercent(recommendation.targetChange)} total belastning.`,
       reps: `${recommendation.targetChange > 0 ? '1 rep mer' : '1 rep mindre'} per sett ga nærmest målet på ${formatPercent(recommendation.targetChange)} total belastning.`,
       same: 'Hold samme vekt og reps til det kjennes bra.',
     }[recommendation.kind];
@@ -659,7 +661,7 @@ function renderExercise() {
       <div class="exercise-controls">
         <div class="set-progress">${setDots(exercise)}<span class="set-label">Sett <b>${setIndex + 1}</b> av ${SETS_PER_EXERCISE}</span></div>
         <div class="steppers ${definition.bodyweight ? 'single' : ''}">
-          ${definition.bodyweight ? '' : stepper('w', 'Vekt', exercise.draft.w, 'kg', WEIGHT_STEP)}
+          ${definition.bodyweight ? '' : stepper('w', 'Vekt', exercise.draft.w, 'kg', weightStepFor(exercise.exerciseId))}
           ${stepper('r', 'Reps', exercise.draft.r, 'reps', 1)}
         </div>
         <p class="hint">${target}${previous ? ` · Sist: ${formatSetsShort(previous.sets)}` : ''}</p>
@@ -1083,7 +1085,7 @@ function step(field, amount) {
       exercise.draft = draftForSet(exercise, exercise.sets.length);
     }
     if (exercise.entryId) {
-      if (exercise.rating) exercise.recommendation = recommendNext(exercise.sets, exercise.rating, { bodyweight: isBodyweight(exercise.exerciseId) });
+      if (exercise.rating) exercise.recommendation = recommendNext(exercise.sets, exercise.rating, recommendationOptions(exercise.exerciseId));
       storeExerciseEntry();
     }
   }

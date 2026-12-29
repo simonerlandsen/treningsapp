@@ -1,4 +1,4 @@
-const CACHE = 'treningsapp-v14';
+const CACHE = 'treningsapp-v15';
 const NETWORK_TIMEOUT_MS = 3000;
 const FILES = [
   './',
