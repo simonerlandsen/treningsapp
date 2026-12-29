@@ -43,11 +43,11 @@ import { activeTheme } from './themes/index.js';
 
 const MONTHS = ['jan', 'feb', 'mars', 'april', 'mai', 'juni', 'juli', 'aug', 'sept', 'okt', 'nov', 'des'];
 const RATINGS = [
-  { value: 1, label: 'Tungt' },
-  { value: 2, label: 'Litt tungt' },
-  { value: 3, label: 'OK' },
-  { value: 4, label: 'Bra' },
-  { value: 5, label: 'Veldig bra' },
+  { value: 1, label: 'For tungt' },
+  { value: 2, label: 'Tungt' },
+  { value: 3, label: 'Passe' },
+  { value: 4, label: 'Lett' },
+  { value: 5, label: 'For lett' },
 ];
 
 // A user's theme is in their settings. Their first theme is the one the device shows now.
@@ -675,7 +675,7 @@ function renderExercise() {
       <section class="exercise rate-phase">
         ${figureStage('small', definition)}
         <div class="exercise-controls">
-          <h2 class="center-title">Hvordan gikk det?</h2>
+          <h2 class="center-title">Hvor tungt var det?</h2>
           <div class="faces" role="group" aria-label="Vurdering">${RATINGS.map((rating, index) => `
             <button class="face" data-action="rate" data-value="${rating.value}" style="--face-color:${activeTheme.ratingColor(rating.value)}; --i:${index}">
               <span class="face-icon">${activeTheme.faceIcon(rating.value)}</span>
@@ -740,7 +740,8 @@ function renderExercise() {
 
   const setIndex = exercise.sets.length;
   const planned = plannedSet(exercise, setIndex);
-  const target = previous?.recommendation && previous.recommendation.kind !== 'same' ? `<b>Mål: ${formatSet(planned)}</b>` : 'Som forrige gang';
+  const target = !previous ? 'Første gang'
+    : previous.recommendation && previous.recommendation.kind !== 'same' ? `<b>Mål: ${formatSet(planned)}</b>` : 'Som forrige gang';
   return `${header}
     <section class="exercise set-phase">
       ${figureStage('', definition)}
@@ -991,7 +992,7 @@ function renderMenu() {
     { action: 'machines', icon: MENU_ICONS.machines, title: 'Øvelser', description: 'Muskler og progresjon per øvelse' },
     { action: 'statistics', icon: MENU_ICONS.statistics, title: 'Statistikk', description: 'Progresjon for alle øvelser' },
     { action: 'export', icon: MENU_ICONS.export, title: 'Eksporter til logg', description: 'Kopier økter til log.md' },
-    { action: 'settings', icon: MENU_ICONS.settings, title: 'Konfigurasjon', description: `Pause ${formatClock(restDurationMs())} · ${THEMES[theme].label}` },
+    { action: 'settings', icon: MENU_ICONS.settings, title: 'Innstillinger', description: `Pause ${formatClock(restDurationMs())} · ${THEMES[theme].label}` },
     { action: 'switch-user', icon: MENU_ICONS.user, title: 'Bytt bruker', description: `${USERS[currentUser()].label} er valgt${startUserStatus()}` },
     ...(isTestMode() ? [] : [{ action: 'test-mode', icon: MENU_ICONS.testMode, title: 'Testmodus', description: 'Prøv en økt uten å lagre', className: 'test-mode-item' }]),
   ];
@@ -1042,7 +1043,7 @@ function startUserDescription() {
 function renderSettings() {
   const userSettings = settings();
   return `
-    ${topbar('Konfigurasjon', `Gjelder for ${USERS[currentUser()].label}`)}
+    ${topbar('Innstillinger', `Gjelder for ${USERS[currentUser()].label}`)}
     <section class="settings">
       ${setting(0, 'Pause', 'Mellom sett og øvelser', settingStepper('rest', 'Lengde', 'min'))}
       ${setting(1, 'Sett per øvelse', userSettings.freeSetCount ? 'Ta så mange sett du vil, og avslutt øvelsen når du vil.' : 'Øvelsen er ferdig etter dette antallet sett.', `
@@ -1051,7 +1052,7 @@ function renderSettings() {
       ${setting(2, 'Ukemål', 'Økter per uke', settingStepper('weeklyGoal', 'Mål', 'økter'))}
       ${setting(3, 'Lyd', 'Når pausen er over', choiceControl('setting-choice', 'sound', userSettings.sound, ON_OFF, 'Lyd'), 'inline')}
       ${setting(4, 'Vibrasjon', 'Når pausen er over, og ved trykk', choiceControl('setting-choice', 'vibration', userSettings.vibration, ON_OFF, 'Vibrasjon'), 'inline')}
-      ${setting(5, 'Skip brukervalg', startUserDescription(), choiceControl('skip-user-choice', 'skipUserChoice', startUser() === currentUser(), ON_OFF, 'Skip brukervalg'), 'inline')}
+      ${setting(5, 'Hopp over brukervalg', startUserDescription(), choiceControl('skip-user-choice', 'skipUserChoice', startUser() === currentUser(), ON_OFF, 'Hopp over brukervalg'), 'inline')}
       ${setting(6, 'Datapunkter i grafene', 'Per dag legger sammen settene fra samme dag.', choiceControl('setting-choice', 'chartPoints', userSettings.chartPoints, [['session', 'Per økt'], ['day', 'Per dag']], 'Datapunkter i grafene'))}
       <nav class="menu-list">
         <button class="menu-item" data-action="theme" style="--i:7">
