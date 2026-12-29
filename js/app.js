@@ -887,12 +887,12 @@ function renderMenu() {
     { action: 'export', icon: MENU_ICONS.export, title: 'Eksporter til logg', description: 'Kopier økter til log.md' },
     { action: 'theme', icon: MENU_ICONS.theme, title: 'Tema', description: `${THEMES[theme].label} er valgt` },
     { action: 'switch-user', icon: MENU_ICONS.user, title: 'Bytt bruker', description: `${USERS[currentUser()].label} er valgt` },
-    ...(isTestMode() ? [] : [{ action: 'test-mode', icon: MENU_ICONS.testMode, title: 'Testmodus', description: 'Prøv en økt uten å lagre' }]),
+    ...(isTestMode() ? [] : [{ action: 'test-mode', icon: MENU_ICONS.testMode, title: 'Testmodus', description: 'Prøv en økt uten å lagre', className: 'test-mode-item' }]),
   ];
   return `
     ${topbar('Meny')}
     <nav class="menu-list">${items.map((item, index) => `
-      <button class="menu-item" data-action="${item.action}" style="--i:${index}">
+      <button class="menu-item ${item.className ?? ''}" data-action="${item.action}" style="--i:${index}">
         <span class="menu-icon"><svg viewBox="0 0 24 24">${item.icon}</svg></span>
         <span class="menu-text"><strong>${item.title}</strong><span>${item.description}</span></span>
         <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>

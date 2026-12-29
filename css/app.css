@@ -1733,6 +1733,16 @@ dialog input[type='date'] {
   background: radial-gradient(circle, var(--accent) 45%, transparent 50%);
 }
 
+.menu-item.test-mode-item {
+  color: #ffd84d;
+  background: rgba(255, 216, 77, 0.08);
+  border: 1px dashed rgba(255, 216, 77, 0.5);
+}
+
+.test-mode-item :is(.menu-icon, .menu-chevron, .menu-text span) {
+  color: inherit;
+}
+
 /* ---------- User chooser ---------- */
 
 .user-screen {

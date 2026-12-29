@@ -1715,6 +1715,30 @@
     border: 1px solid var(--cyan-line);
   }
 
+  .menu-item.test-mode-item {
+    --bracket-color: var(--amber);
+    color: var(--amber);
+
+    &::before {
+      border: 1px dashed var(--amber-line);
+      background: repeating-linear-gradient(-45deg, rgba(255, 194, 26, 0.12) 0 10px, rgba(255, 194, 26, 0.04) 10px 20px);
+    }
+
+    &.is-pressed::before {
+      border-color: var(--amber);
+      background: rgba(255, 194, 26, 0.16);
+    }
+
+    .menu-icon svg {
+      filter: drop-shadow(0 0 4px rgba(255, 194, 26, 0.5));
+    }
+
+    .menu-text span,
+    .menu-chevron {
+      color: rgba(255, 194, 26, 0.75);
+    }
+  }
+
   .user-initial {
     border: 1px solid var(--cyan-line);
     font: 600 1.25rem / 1 var(--font-ui);
