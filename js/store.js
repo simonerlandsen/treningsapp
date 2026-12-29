@@ -13,6 +13,7 @@ export const USERS = {
 // chartPoints: 'session' draws one point per entry, 'day' one point per day with that day's sets added up.
 // freeSetCount: sets are added until the user ends the exercise, instead of setCount sets.
 // sound and vibration: the alarm when a rest ends; vibration also covers the small taps.
+// bodyWeight: kg, or null. With it, bodyweight exercises are shown in kilos instead of reps.
 // theme is filled in when the user is first selected, from the theme the device showed last.
 // exercises: settings per exercise id, see DEFAULT_EXERCISE_SETTINGS.
 export const DEFAULT_SETTINGS = {
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS = {
   setCount: SETS_PER_EXERCISE,
   freeSetCount: false,
   weeklyGoal: 2,
+  bodyWeight: null,
   sound: true,
   vibration: true,
   chartPoints: 'session',

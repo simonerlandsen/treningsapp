@@ -9,10 +9,10 @@ export function totalLoad(sets) {
   return sets.reduce((sum, set) => sum + set.w * set.r, 0);
 }
 
-const totalReps = (sets) => sets.reduce((sum, set) => sum + set.r, 0);
+export const totalReps = (sets) => sets.reduce((sum, set) => sum + set.r, 0);
 
 /** What progress is measured in: total load, or total reps for a bodyweight exercise. */
-export const progressValue = (sets, { bodyweight = false } = {}) => (bodyweight ? totalReps(sets) : totalLoad(sets));
+const progressValue = (sets, { bodyweight = false } = {}) => (bodyweight ? totalReps(sets) : totalLoad(sets));
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 

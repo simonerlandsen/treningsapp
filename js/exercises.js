@@ -20,6 +20,7 @@ export const MUSCLE_NAMES = {
 
 // bodyweight: tracked in reps only, with no weight. startWeight: the first planned weight, if not 20 kg.
 // weightStep: the weight change per step, if not 5 kg.
+// bodyweightShare: the part of the body weight lifted per rep, if not all of it, for showing kilos.
 export const BUILT_IN_EXERCISES = [
   { id: 'chest-press', name: 'Brystpress', primary: ['chest'], secondary: ['frontDelts', 'triceps'] },
   { id: 'incline-press', name: 'Skrå brystpress', primary: ['chest'], secondary: ['frontDelts', 'triceps'] },
@@ -37,8 +38,8 @@ export const BUILT_IN_EXERCISES = [
   { id: 'leg-press', name: 'Beinpress', primary: ['quads', 'glutes'], secondary: ['hamstrings', 'calves'] },
   { id: 'leg-extension', name: 'Leg extension', primary: ['quads'], secondary: [] },
   { id: 'leg-curl', name: 'Leg curling', primary: ['hamstrings'], secondary: ['calves'] },
-  { id: 'sit-up', name: 'Sit-ups', primary: ['abs'], secondary: ['obliques'], bodyweight: true },
-  { id: 'push-up', name: 'Push-ups', primary: ['chest'], secondary: ['triceps', 'frontDelts', 'abs'], bodyweight: true },
+  { id: 'sit-up', name: 'Sit-ups', primary: ['abs'], secondary: ['obliques'], bodyweight: true, bodyweightShare: 0.5 },
+  { id: 'push-up', name: 'Push-ups', primary: ['chest'], secondary: ['triceps', 'frontDelts', 'abs'], bodyweight: true, bodyweightShare: 0.64 },
   { id: 'pull-up', name: 'Pull-ups', primary: ['lats', 'upperBack'], secondary: ['biceps', 'rearDelts', 'forearms'], bodyweight: true },
   { id: 'chin-up', name: 'Chin-ups', primary: ['lats', 'biceps'], secondary: ['upperBack', 'forearms'], bodyweight: true },
   { id: 'assisted-pull-up', name: 'Pull-ups med strikk', primary: ['lats', 'upperBack'], secondary: ['biceps', 'rearDelts', 'forearms'], bodyweight: true },

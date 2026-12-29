@@ -3,7 +3,7 @@ import { MUSCLE_NAMES } from './exercises.js';
 import { machineIllustration } from './illustrations.js';
 import { rollNumber } from './motion.js';
 import { PLOT_WIDTH_FRACTION, progressChart } from './progress-chart.js';
-import { progressValue, recommendNext, totalLoad, WEIGHT_STEP } from './progression.js';
+import { recommendNext, totalLoad, totalReps, WEIGHT_STEP } from './progression.js';
 import {
   SETS_PER_EXERCISE,
   USERS,
@@ -165,6 +165,22 @@ const recommendationOptions = (exerciseId) => {
 // The number of sets in an exercise, or null when the user ends it. Exercises started before the setting have 3.
 const setCountOf = (exercise) => (exercise.setCount === undefined ? SETS_PER_EXERCISE : exercise.setCount);
 
+/** The body weight an entry counts with: the one saved with it, else the current one. Null with no body weight set. */
+const bodyWeightFor = (entry) => (settings().bodyWeight ? (entry.bodyWeight ?? settings().bodyWeight) : null);
+
+/** Kilos lifted. A bodyweight exercise counts only when a body weight is set. */
+function entryKilos(entry) {
+  const exercise = findExercise(entry.exerciseId);
+  if (!exercise?.bodyweight) return totalLoad(entry.sets);
+  const bodyWeight = bodyWeightFor(entry);
+  return bodyWeight ? totalReps(entry.sets) * bodyWeight * (exercise.bodyweightShare ?? 1) : 0;
+}
+
+/** What progress is shown in: kilos, or reps for a bodyweight exercise when no body weight is set. */
+const progressUnit = (exerciseId) => (isBodyweight(exerciseId) && !settings().bodyWeight ? 'reps' : 'kg');
+const entryProgress = (entry) => (progressUnit(entry.exerciseId) === 'reps' ? totalReps(entry.sets) : entryKilos(entry));
+const chartOptions = (exerciseId) => ({ measure: entryProgress, unit: progressUnit(exerciseId) });
+
 const restDurationMs = () => settings().restSeconds * 1000;
 // A rest keeps the length it started with, even if the setting changes during it.
 const restTotalMs = () => session.restTotalMs ?? restDurationMs();
@@ -304,12 +320,15 @@ function storeExerciseEntry() {
   const exercise = session.exercise;
   exercise.entryId ??= `entry-${Date.now()}`;
   const existing = findEntry(exercise.entryId);
+  // Saved with the entry, so a later change of body weight leaves old kilos as they were.
+  const bodyWeight = existing?.bodyWeight ?? (isBodyweight(exercise.exerciseId) ? settings().bodyWeight : null);
   saveEntry({
     id: exercise.entryId,
     exerciseId: exercise.exerciseId,
     date: existing?.date ?? localDateTimeString(),
     sets: exercise.sets.map((set) => ({ ...set })),
     ...(exercise.rating ? { rating: exercise.rating, recommendation: exercise.recommendation } : {}),
+    ...(bodyWeight ? { bodyWeight } : {}),
   });
 }
 
@@ -691,13 +710,14 @@ function renderExercise() {
   if (exercise.phase === 'result') {
     const recommendation = exercise.recommendation;
     const bodyweight = Boolean(definition.bodyweight);
-    const measure = (sets) => progressValue(sets, { bodyweight });
+    const countsReps = progressUnit(exercise.exerciseId) === 'reps';
+    const measure = (sets) => entryProgress({ exerciseId: exercise.exerciseId, sets, bodyWeight: findEntry(exercise.entryId)?.bodyWeight });
     const loadToday = measure(exercise.sets);
     const loadNext = measure(recommendation.sets);
     const previousEntry = entriesFor(exercise.exerciseId)
       .filter((entry) => entry.id !== exercise.entryId)
       .reduce((latest, entry) => (!latest || entry.date > latest.date ? entry : latest), null);
-    const loadBefore = previousEntry ? measure(previousEntry.sets) : null;
+    const loadBefore = previousEntry ? entryProgress(previousEntry) : null;
     const maxLoad = Math.max(loadToday, loadNext, loadBefore ?? 0);
     const rows = [
       ...(loadBefore !== null ? [['Forrige', loadBefore, 'before']] : []),
@@ -707,7 +727,7 @@ function renderExercise() {
     const bar = ([label, value, className], index) => `
       <div class="load-row"><span>${label}</span>
         <div class="load-track"><div class="load-fill ${className}" style="--fill:${(value / maxLoad).toFixed(4)}; --i:${index}"></div></div>
-        <strong><span data-count="${Math.round(value)}">${Math.round(value).toLocaleString('nb-NO')}</span> ${bodyweight ? 'reps' : 'kg'}</strong></div>`;
+        <strong><span data-count="${Math.round(value)}">${Math.round(value).toLocaleString('nb-NO')}</span> ${countsReps ? 'reps' : 'kg'}</strong></div>`;
     const explanation = bodyweight ? {
       reps: `${recommendation.targetChange > 0 ? '1 rep mer' : '1 rep mindre'} per sett.`,
       same: 'Hold samme antall reps til det kjennes bra.',
@@ -723,7 +743,7 @@ function renderExercise() {
           <div class="recommendation ${recommendation.kind}">
             <span class="eyebrow">Neste gang</span>
             <div class="recommendation-main">${formatRecommendation(recommendation.sets, exercise.sets)}</div>
-            ${changeChip(recommendation.change, bodyweight ? ' reps' : ' total belastning')}
+            ${changeChip(recommendation.change, countsReps ? ' reps' : ' total belastning')}
             <p class="muted">${explanation}</p>
           </div>
           <div class="loads">${rows.map(bar).join('')}</div>
@@ -785,8 +805,7 @@ function historyChangeChip(exerciseId, entries) {
   const latest = entries.at(-1);
   const previous = entries.at(-2);
   if (!previous) return '<span class="change-chip">Første gang</span>';
-  const bodyweight = isBodyweight(exerciseId);
-  return changeChip(progressValue(latest.sets, { bodyweight }) / progressValue(previous.sets, { bodyweight }) - 1);
+  return changeChip(entryProgress(latest) / entryProgress(previous) - 1);
 }
 
 function progressCardHeader(exerciseId, entries, setsLabel) {
@@ -803,9 +822,9 @@ function progressCardHeader(exerciseId, entries, setsLabel) {
 function renderSummary() {
   const entries = todaysEntries();
   const setCount = entries.reduce((sum, entry) => sum + entry.sets.length, 0);
-  const loadToday = entries.reduce((sum, entry) => sum + totalLoad(entry.sets), 0);
-  // A day with only bodyweight exercises lifted no kg, so it counts reps.
-  const repsToday = entries.reduce((sum, entry) => sum + progressValue(entry.sets, { bodyweight: true }), 0);
+  const loadToday = entries.reduce((sum, entry) => sum + entryKilos(entry), 0);
+  // A day with only bodyweight exercises and no body weight set lifted no kg, so it counts reps.
+  const repsToday = entries.reduce((sum, entry) => sum + totalReps(entry.sets), 0);
   const weekday = currentDate().toLocaleDateString('nb-NO', { weekday: 'long' });
 
   // With one point per day, an exercise done twice today gets one card.
@@ -818,7 +837,7 @@ function renderSummary() {
     return `
       <article class="progress-card" style="--delay:${delay}s; --i:${index}">
         ${progressCardHeader(entry.exerciseId, history, 'I dag')}
-        ${progressChart(history, { delaySeconds: delay + 0.2, today: todayString(), bodyweight: isBodyweight(entry.exerciseId) })}
+        ${progressChart(history, { delaySeconds: delay + 0.2, today: todayString(), ...chartOptions(entry.exerciseId) })}
       </article>`;
   });
 
@@ -860,7 +879,7 @@ function statisticsCardContent(exerciseId, { animate, delaySeconds = 0 }) {
   return `
     ${progressCardHeader(exerciseId, entries, 'Siste i utvalget')}
     <div class="pan-area" data-pan-exercise="${exerciseId}">
-      ${progressChart(entries, { delaySeconds, animate, today: todayString(), scaleEntries: history, bodyweight: isBodyweight(exerciseId) })}
+      ${progressChart(entries, { delaySeconds, animate, today: todayString(), scaleEntries: history, ...chartOptions(exerciseId) })}
     </div>
     <div class="window-range">
       <div class="window-track"><div class="window-thumb" style="left:${thumbLeft}%;width:${thumbWidth}%"></div></div>
@@ -884,7 +903,7 @@ function renderStatistics() {
     .sort((a, b) => b.latest.date.localeCompare(a.latest.date));
   const entries = allEntries();
   const setCount = entries.reduce((sum, entry) => sum + entry.sets.length, 0);
-  const loadTotal = entries.reduce((sum, entry) => sum + totalLoad(entry.sets), 0);
+  const loadTotal = entries.reduce((sum, entry) => sum + entryKilos(entry), 0);
 
   const cards = exercisesWithHistory.map(({ exercise }, index) => `
     <article class="progress-card" data-statistics-card="${exercise.id}" style="--delay:${0.15 + index * 0.08}s; --i:${index}">
@@ -1026,6 +1045,7 @@ const choiceControl = (action, key, current, options, label) => `
   </div>`;
 
 const ON_OFF = [[true, 'På'], [false, 'Av']];
+const BODY_WEIGHT_LIMITS_KG = { min: 20, max: 300 };
 
 const setting = (index, title, description, control, className = '') => `
   <div class="setting ${className}" style="--i:${index}">
@@ -1050,12 +1070,18 @@ function renderSettings() {
         ${choiceControl('setting-choice', 'freeSetCount', userSettings.freeSetCount, [[false, 'Fast antall'], [true, 'Fritt antall']], 'Sett per øvelse')}
         ${userSettings.freeSetCount ? '' : settingStepper('setCount', 'Antall sett', 'sett')}`)}
       ${setting(2, 'Ukemål', 'Økter per uke', settingStepper('weeklyGoal', 'Mål', 'økter'))}
-      ${setting(3, 'Lyd', 'Når pausen er over', choiceControl('setting-choice', 'sound', userSettings.sound, ON_OFF, 'Lyd'), 'inline')}
-      ${setting(4, 'Vibrasjon', 'Når pausen er over, og ved trykk', choiceControl('setting-choice', 'vibration', userSettings.vibration, ON_OFF, 'Vibrasjon'), 'inline')}
-      ${setting(5, 'Hopp over brukervalg', startUserDescription(), choiceControl('skip-user-choice', 'skipUserChoice', startUser() === currentUser(), ON_OFF, 'Hopp over brukervalg'), 'inline')}
-      ${setting(6, 'Datapunkter i grafene', 'Per dag legger sammen settene fra samme dag.', choiceControl('setting-choice', 'chartPoints', userSettings.chartPoints, [['session', 'Per økt'], ['day', 'Per dag']], 'Datapunkter i grafene'))}
+      ${setting(3, 'Kroppsvekt', 'Med kroppsvekt viser kroppsvektsøvelser kilo i stedet for reps. Pull-ups og chin-ups regnes med hele kroppsvekten, push-ups med 64 % og sit-ups med 50 %. Strikken trekkes ikke fra.', `
+        <label class="number-field">
+          <input type="number" inputmode="decimal" min="${BODY_WEIGHT_LIMITS_KG.min}" max="${BODY_WEIGHT_LIMITS_KG.max}" step="0.1" placeholder="Ikke registrert"
+            value="${userSettings.bodyWeight ?? ''}" data-setting-input="bodyWeight" aria-label="Kroppsvekt i kilo" />
+          <span>kg</span>
+        </label>`)}
+      ${setting(4, 'Lyd', 'Når pausen er over', choiceControl('setting-choice', 'sound', userSettings.sound, ON_OFF, 'Lyd'), 'inline')}
+      ${setting(5, 'Vibrasjon', 'Når pausen er over, og ved trykk', choiceControl('setting-choice', 'vibration', userSettings.vibration, ON_OFF, 'Vibrasjon'), 'inline')}
+      ${setting(6, 'Hopp over brukervalg', startUserDescription(), choiceControl('skip-user-choice', 'skipUserChoice', startUser() === currentUser(), ON_OFF, 'Hopp over brukervalg'), 'inline')}
+      ${setting(7, 'Datapunkter i grafene', 'Per dag legger sammen settene fra samme dag.', choiceControl('setting-choice', 'chartPoints', userSettings.chartPoints, [['session', 'Per økt'], ['day', 'Per dag']], 'Datapunkter i grafene'))}
       <nav class="menu-list">
-        <button class="menu-item" data-action="theme" style="--i:7">
+        <button class="menu-item" data-action="theme" style="--i:8">
           <span class="menu-icon"><svg viewBox="0 0 24 24">${MENU_ICONS.theme}</svg></span>
           <span class="menu-text"><strong>Tema</strong><span>${THEMES[theme].label} er valgt</span></span>
           <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
@@ -1430,6 +1456,16 @@ appElement.addEventListener('click', (event) => {
   if (ACTIONS_GUARDED_AFTER_SCREEN_CHANGE.has(target.dataset.action) && performance.now() - viewShownAt < SCREEN_CHANGE_GUARD_MS) return;
   activeTheme.press(target, event);
   actions[target.dataset.action]?.(target);
+});
+
+// An empty or out-of-range body weight removes it.
+appElement.addEventListener('change', (event) => {
+  const input = event.target.closest('[data-setting-input="bodyWeight"]');
+  if (!input) return;
+  const bodyWeight = Number(input.value);
+  const isValid = input.value !== '' && bodyWeight >= BODY_WEIGHT_LIMITS_KG.min && bodyWeight <= BODY_WEIGHT_LIMITS_KG.max;
+  updateSettings({ bodyWeight: isValid ? Math.round(bodyWeight * 10) / 10 : null });
+  input.value = settings().bodyWeight ?? '';
 });
 
 // .is-pressed works like :active, which mobile browsers apply late or not at all.

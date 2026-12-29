@@ -1675,7 +1675,8 @@
     backdrop-filter: blur(6px);
   }
 
-    dialog input[name='name'],
+  .number-field input,
+  dialog input[name='name'],
   dialog input[type='date'] {
     border: 0;
     border-radius: var(--radius-small);

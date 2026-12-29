@@ -1,4 +1,4 @@
-import { progressValue } from './progression.js';
+import { totalLoad } from './progression.js';
 
 const WIDTH = 340;
 const HEIGHT = 170;
@@ -33,14 +33,14 @@ function niceTicks(values) {
 }
 
 /**
- * Line chart of total load (kg × reps), or total reps for a bodyweight exercise, for the given entries, oldest first.
- * Animates in after delaySeconds unless animate is false. scaleEntries sets the y-axis range,
- * so the axis stays still while the window moves through a longer history.
+ * Line chart of measure(entry) for the given entries, oldest first: total load (kg × reps) by default,
+ * with unit 'reps' total reps. Animates in after delaySeconds unless animate is false. scaleEntries sets
+ * the y-axis range, so the axis stays still while the window moves through a longer history.
  */
-export function progressChart(entries, { delaySeconds = 0, animate = true, today = '', scaleEntries = entries, bodyweight = false } = {}) {
-  const loads = entries.map((entry) => progressValue(entry.sets, { bodyweight }));
-  const ticks = niceTicks(scaleEntries.map((entry) => progressValue(entry.sets, { bodyweight })));
-  const unit = bodyweight ? 'reps' : 'kg';
+export function progressChart(entries, { delaySeconds = 0, animate = true, today = '', scaleEntries = entries, measure = (entry) => totalLoad(entry.sets), unit = 'kg' } = {}) {
+  const loads = entries.map(measure);
+  const ticks = niceTicks(scaleEntries.map(measure));
+  const countsReps = unit === 'reps';
   const yMin = ticks[0];
   const yMax = ticks.at(-1);
   const x = (index) =>
@@ -92,13 +92,13 @@ export function progressChart(entries, { delaySeconds = 0, animate = true, today
   // A theme may stroke the line with var(--chart-line-gradient), which runs from oldest to newest.
   return `
     <div class="chart ${animate ? '' : 'static'}" data-tooltips='${tooltips}' style="--chart-line-gradient:url(#${lineGradientId})">
-      <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${bodyweight ? 'Totalt antall reps' : 'Total belastning'} de siste ${entries.length} gangene">
+      <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${countsReps ? 'Totalt antall reps' : 'Total belastning'} de siste ${entries.length} gangene">
         <defs><linearGradient id="${areaFillId}" x1="0" y1="0" x2="0" y2="1">
           <stop class="chart-area-top" offset="0"/><stop class="chart-area-bottom" offset="1"/>
         </linearGradient><linearGradient id="${lineGradientId}" gradientUnits="userSpaceOnUse" x1="${PLOT.left}" y1="0" x2="${PLOT.right}" y2="0">
           <stop class="chart-line-start" offset="0"/><stop class="chart-line-end" offset="1"/>
         </linearGradient></defs>
-        <text class="chart-tick" x="0" y="8">${bodyweight ? 'reps totalt' : 'kg × reps'}</text>
+        <text class="chart-tick" x="0" y="8">${countsReps ? 'reps totalt' : 'kg × reps'}</text>
         ${grid}
         <line class="chart-crosshair" x1="0" x2="0" y1="${PLOT.top}" y2="${PLOT.bottom}" hidden/>
         <path class="chart-area" d="${areaPath}" fill="url(#${areaFillId})" style="animation-delay:${delaySeconds + lineDuration * 0.6}s"/>
@@ -112,8 +112,8 @@ export function progressChart(entries, { delaySeconds = 0, animate = true, today
       <div class="chart-tooltip" hidden></div>
       <div class="visually-hidden">
         <table>
-          <tr><th>Dato</th><th>Sett</th><th>${bodyweight ? 'Reps totalt' : 'Total belastning'}</th></tr>
-          ${entries.map((entry, index) => `<tr><td>${shortDate(entry.date)}</td><td>${entry.sets.map((set) => (bodyweight ? `${set.r} reps` : `${set.w} kg × ${set.r}`)).join(', ')}</td><td>${Math.round(loads[index])} ${unit}</td></tr>`).join('')}
+          <tr><th>Dato</th><th>Sett</th><th>${countsReps ? 'Reps totalt' : 'Total belastning'}</th></tr>
+          ${entries.map((entry, index) => `<tr><td>${shortDate(entry.date)}</td><td>${entry.sets.map((set) => (set.w === 0 ? `${set.r} reps` : `${set.w} kg × ${set.r}`)).join(', ')}</td><td>${Math.round(loads[index])} ${unit}</td></tr>`).join('')}
         </table>
       </div>
     </div>`;

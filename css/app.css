@@ -1528,6 +1528,7 @@ dialog h2 {
   font-size: 1.25rem;
 }
 
+.number-field input,
 dialog input[name='name'],
 dialog input[type='date'] {
   font: inherit;
@@ -1767,6 +1768,22 @@ dialog input[type='date'] {
 
 .setting .segmented button {
   flex: 1;
+}
+
+.number-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.number-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.number-field span {
+  color: var(--muted);
+  font-weight: 700;
 }
 
 .setting.inline {
