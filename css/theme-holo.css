@@ -62,6 +62,7 @@
   --accent: var(--cyan);
   --on-accent: var(--abyss);
   --danger: var(--alert);
+  --favorite: var(--alert);
   --positive: #7dffd9;
   --negative: var(--alert);
   --highlight: var(--amber);
@@ -1713,6 +1714,19 @@
     border-radius: 0;
     transform: rotate(45deg);
     border: 1px solid var(--cyan-line);
+  }
+
+  .machine-card.favorite {
+    --bracket-color: var(--favorite);
+
+    &::before {
+      border-color: rgba(255, 61, 110, 0.55);
+      background: linear-gradient(180deg, rgba(255, 61, 110, 0.09), rgba(255, 61, 110, 0.02));
+    }
+  }
+
+  .favorite-mark {
+    filter: drop-shadow(0 0 6px rgba(255, 61, 110, 0.7));
   }
 
   .menu-item.test-mode-item {

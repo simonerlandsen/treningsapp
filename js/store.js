@@ -1,5 +1,6 @@
 import { SEED_ENTRIES } from './seed.js';
 import { BUILT_IN_EXERCISES } from './exercises.js';
+import { MAX_REPS, MIN_REPS } from './progression.js';
 
 export const SETS_PER_EXERCISE = 3;
 
@@ -13,6 +14,7 @@ export const USERS = {
 // freeSetCount: sets are added until the user ends the exercise, instead of setCount sets.
 // sound and vibration: the alarm when a rest ends; vibration also covers the small taps.
 // theme is filled in when the user is first selected, from the theme the device showed last.
+// exercises: settings per exercise id, see DEFAULT_EXERCISE_SETTINGS.
 export const DEFAULT_SETTINGS = {
   restSeconds: 120,
   setCount: SETS_PER_EXERCISE,
@@ -22,7 +24,11 @@ export const DEFAULT_SETTINGS = {
   vibration: true,
   chartPoints: 'session',
   theme: null,
+  exercises: {},
 };
+
+// The rep range the recommendation keeps to when it changes the weight. hidden: left out when choosing an exercise.
+export const DEFAULT_EXERCISE_SETTINGS = { minReps: MIN_REPS, maxReps: MAX_REPS, favorite: false, hidden: false };
 
 function readJson(key) {
   try {
@@ -206,6 +212,12 @@ export function updateSettings(changes) {
   } catch {
     // Blocked storage: the change is lost.
   }
+}
+
+export const exerciseSettings = (exerciseId) => ({ ...DEFAULT_EXERCISE_SETTINGS, ...settings().exercises[exerciseId] });
+
+export function updateExerciseSettings(exerciseId, changes) {
+  updateSettings({ exercises: { ...settings().exercises, [exerciseId]: { ...settings().exercises[exerciseId], ...changes } } });
 }
 
 /** Whether the user has an exercise in progress. */

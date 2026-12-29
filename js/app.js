@@ -31,6 +31,8 @@ import {
   settings,
   startTestMode,
   todayString,
+  exerciseSettings,
+  updateExerciseSettings,
   updateSettings,
 } from './store.js';
 import { THEMES, applyTheme, currentTheme, saveTheme } from './theme.js';
@@ -152,7 +154,10 @@ const muscleList = (names) => names.map((name) => MUSCLE_NAMES[name]).join(' · 
 
 const isBodyweight = (exerciseId) => Boolean(findExercise(exerciseId)?.bodyweight);
 const weightStepFor = (exerciseId) => findExercise(exerciseId)?.weightStep ?? WEIGHT_STEP;
-const recommendationOptions = (exerciseId) => ({ bodyweight: isBodyweight(exerciseId), weightStep: weightStepFor(exerciseId) });
+const recommendationOptions = (exerciseId) => {
+  const { minReps, maxReps } = exerciseSettings(exerciseId);
+  return { bodyweight: isBodyweight(exerciseId), weightStep: weightStepFor(exerciseId), minReps, maxReps };
+};
 // The number of sets in an exercise, or null when the user ends it. Exercises started before the setting have 3.
 const setCountOf = (exercise) => (exercise.setCount === undefined ? SETS_PER_EXERCISE : exercise.setCount);
 
@@ -446,14 +451,17 @@ const restPill = () => isTestMode()
   ? `<button class="rest-pill" data-timer-pill data-action="skip-time" aria-label="Hopp over tiden" hidden><span class="dot"></span><span data-timer-text></span>${SKIP_ICON}</button>`
   : `<div class="rest-pill" data-timer-pill hidden><span class="dot"></span><span data-timer-text></span></div>`;
 
-const topbar = (title, subtitle = '', showRestPill = true) => `
+const topbar = (title, subtitle = '', showRestPill = true, trailing = '') => `
   <header class="topbar">
     <button class="icon-button" data-action="back" aria-label="Tilbake">
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
     <div class="topbar-title"><h1>${escapeHtml(title)}</h1>${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}</div>
     ${showRestPill ? restPill() : ''}
+    ${trailing}
   </header>`;
+
+const HEART_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.2-9.3C1.6 7.3 3.9 4 7.3 4c2 0 3.6 1.1 4.7 2.8C13.1 5.1 14.7 4 16.7 4c3.4 0 5.7 3.3 4.5 6.7C19.5 15.4 12 20 12 20z"/></svg>';
 
 function renderHome() {
   const dates = sessionDates();
@@ -500,11 +508,15 @@ function renderHome() {
 function machineCard(exercise, index, { action, doneToday = false, showTarget = false }) {
   const latest = latestEntry(exercise.id);
   const next = latest?.recommendation;
+  const { favorite, hidden } = exerciseSettings(exercise.id);
+  const classNames = [doneToday && 'done', favorite && 'favorite', hidden && 'hidden-exercise'].filter(Boolean).join(' ');
   return `
-    <button class="machine-card ${doneToday ? 'done' : ''}" data-action="${action}" data-id="${exercise.id}" style="--i:${Math.min(index, 11)}">
+    <button class="machine-card ${classNames}" data-action="${action}" data-id="${exercise.id}" style="--i:${Math.min(index, 11)}">
       <div class="machine-art">${machineIllustration(exercise.id)}</div>
+      ${favorite ? `<span class="favorite-mark" title="Favoritt">${HEART_ICON}</span>` : ''}
       <div class="machine-info">
         <h3>${escapeHtml(exercise.name)}</h3>
+        ${hidden ? '<span class="tag hidden-tag">Skjult i økta</span>' : ''}
         <p class="machine-last">${latest ? formatSetsShort(latest.sets) : 'Ny'}</p>
         <p class="muted">${latest ? daysAgo(latest.date) : muscleList(exercise.primary)}</p>
         ${showTarget && next && next.kind !== 'same' && !doneToday ? `<span class="tag">Mål: ${formatSet(next.sets[0])}</span>` : ''}
@@ -514,7 +526,7 @@ function machineCard(exercise, index, { action, doneToday = false, showTarget = 
 }
 
 function renderList() {
-  const exercises = sortedExercises();
+  const exercises = sortedExercises().filter(({ exercise }) => !exerciseSettings(exercise.id).hidden);
   const cards = exercises.map(({ exercise, doneToday }, index) => machineCard(exercise, index, { action: 'choose', doneToday, showTarget: true }));
   const doneCount = exercises.filter(({ doneToday }) => doneToday).length;
   return `
@@ -1044,11 +1056,23 @@ function renderMachine() {
       </article>`
     : '<p class="muted empty-history">Ingen økter registrert på denne øvelsen ennå.</p>';
   const canDelete = exercise.custom && session.exercise?.exerciseId !== exercise.id;
+  const { favorite, hidden, minReps, maxReps } = exerciseSettings(exercise.id);
+  const favoriteButton = `
+    <button class="icon-button favorite-button" data-action="toggle-favorite" aria-pressed="${favorite}" aria-label="Favoritt">${HEART_ICON}</button>`;
   return `
-    ${topbar(exercise.name, muscleList(exercise.primary))}
+    ${topbar(exercise.name, muscleList(exercise.primary), true, favoriteButton)}
     <section class="machine-detail">
       ${figureStage('machine-body', exercise)}
       ${chart}
+      <div class="exercise-settings">
+        ${setting(1, 'Vis i økta', 'En skjult øvelse vises dempet her, men ikke når du velger øvelse i økta.',
+          choiceControl('exercise-choice', 'hidden', hidden, [[false, 'Vises'], [true, 'Skjult']], 'Vis i økta'))}
+        ${exercise.bodyweight ? '' : setting(2, 'Repsområde', 'Anbefalingen holder seg innenfor dette når den endrer vekten.', `
+          <div class="steppers">
+            ${stepper('minReps', 'Minst', minReps, 'reps', 1, 'exercise-step')}
+            ${stepper('maxReps', 'Flest', maxReps, 'reps', 1, 'exercise-step')}
+          </div>`)}
+      </div>
       ${canDelete ? '<button class="button secondary danger delete-machine" data-action="delete-machine">Slett øvelse</button>' : ''}
     </section>`;
 }
@@ -1247,6 +1271,29 @@ const actions = {
     updateSettings({ [target.dataset.key]: JSON.parse(target.dataset.value) });
     statisticsOffsets.clear();
     render();
+  },
+  'exercise-choice': (target) => {
+    updateExerciseSettings(selectedMachineId, { [target.dataset.key]: JSON.parse(target.dataset.value) });
+    render();
+  },
+  'exercise-step': (target) => {
+    const field = target.dataset.field;
+    const { minReps, maxReps } = exerciseSettings(selectedMachineId);
+    const value = { minReps, maxReps }[field] + Number(target.dataset.step);
+    const limits = { minReps: [1, maxReps - 1], maxReps: [minReps + 1, 50] }[field];
+    if (value < limits[0] || value > limits[1]) {
+      bumpStepper(field);
+      return;
+    }
+    updateExerciseSettings(selectedMachineId, { [field]: value });
+    vibrate(8);
+    currentView().querySelector(`[data-value="${field}"]`).textContent = String(value);
+  },
+  'toggle-favorite': (target) => {
+    const favorite = !exerciseSettings(selectedMachineId).favorite;
+    updateExerciseSettings(selectedMachineId, { favorite });
+    target.setAttribute('aria-pressed', String(favorite));
+    vibrate(favorite ? [10, 40, 10] : 8);
   },
   'finish-exercise': () => {
     const exercise = session.exercise;

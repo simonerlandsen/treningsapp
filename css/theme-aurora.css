@@ -31,6 +31,7 @@
   --accent: var(--teal);
   --on-accent: #061022;
   --danger: #ff8fa8;
+  --favorite: var(--pink);
   --positive: var(--teal);
   --negative: #ff8fa3;
   --highlight: var(--violet);
@@ -1568,6 +1569,21 @@
     width: 26px;
     height: 26px;
     border: 1.5px solid rgba(228, 233, 255, 0.3);
+  }
+
+  .machine-card.favorite {
+    --glass-edge: linear-gradient(150deg, rgba(255, 122, 198, 0.95), rgba(255, 122, 198, 0.35) 50%, rgba(255, 122, 198, 0.8));
+    box-shadow: var(--glass-shadow), 0 0 30px -8px rgba(255, 122, 198, 0.75);
+
+    &::before {
+      padding: 2px;
+    }
+  }
+
+  .favorite-mark {
+    top: 20px;
+    right: 20px;
+    filter: drop-shadow(0 0 8px rgba(255, 122, 198, 0.7));
   }
 
   .menu-item.test-mode-item {
