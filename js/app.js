@@ -103,10 +103,12 @@ function formatSets(sets) {
 
 const formatSet = (set) => (set.w === 0 ? `${set.r} reps` : `${set.w} kg × ${set.r}`);
 
+// The reps of each set, separated by commas, so a list of sets does not read as a product.
 function formatSetsShort(sets) {
-  if (hasNoWeight(sets)) return `${sets.map((set) => set.r).join(' · ')} reps`;
-  if (sets.every((set) => set.w === sets[0].w)) return `${sets[0].w} kg · ${sets.map((set) => set.r).join(' · ')}`;
-  return sets.map((set) => `${set.w}×${set.r}`).join(' · ');
+  const reps = sets.map((set) => set.r).join(', ');
+  if (hasNoWeight(sets)) return `${reps} reps`;
+  if (sets.every((set) => set.w === sets[0].w)) return `${reps} reps på ${sets[0].w} kg`;
+  return sets.map((set) => `${set.w} kg × ${set.r}`).join(', ');
 }
 
 function formatDay(dateString) {
