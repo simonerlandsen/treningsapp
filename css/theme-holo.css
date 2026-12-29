@@ -971,10 +971,10 @@
         grid-column: 1 / -1;
         grid-row: 1;
       }
-    }
 
-    .step-button {
-      width: auto;
+      > .step-button {
+        width: auto;
+      }
     }
   }
 
