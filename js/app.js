@@ -20,6 +20,8 @@ import {
   hasActiveExercise,
   isTestMode,
   latestEntry,
+  lockUser,
+  lockedUser,
   loadActive,
   localDateTimeString,
   plannedSets,
@@ -55,10 +57,11 @@ function userTheme() {
 
 // Persisted per user so a reload or a killed app does not lose sets or the rest timer.
 let session = { exercise: null, restEndsAt: null };
-// The user chooser opens first, unless a user was chosen before a reload.
+// The user chooser opens first, unless a user was chosen before a reload or the app is locked to a user.
 let screen = 'user';
-if (sessionUser()) {
-  selectUser(sessionUser());
+const startUser = sessionUser() ?? lockedUser();
+if (startUser) {
+  selectUser(startUser);
   session = loadActive() ?? session;
   screen = session.exercise ? 'exercise' : 'home';
 }
@@ -932,13 +935,18 @@ const MENU_ICONS = {
   theme: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
 };
 
+function lockStatus() {
+  if (!lockedUser()) return '';
+  return lockedUser() === currentUser() ? ' · låst' : ` · låst til ${USERS[lockedUser()].label}`;
+}
+
 function renderMenu() {
   const items = [
     { action: 'machines', icon: MENU_ICONS.machines, title: 'Øvelser', description: 'Muskler og progresjon per øvelse' },
     { action: 'statistics', icon: MENU_ICONS.statistics, title: 'Statistikk', description: 'Progresjon for alle øvelser' },
     { action: 'export', icon: MENU_ICONS.export, title: 'Eksporter til logg', description: 'Kopier økter til log.md' },
     { action: 'settings', icon: MENU_ICONS.settings, title: 'Konfigurasjon', description: `Pause ${formatClock(restDurationMs())} · ${THEMES[theme].label}` },
-    { action: 'switch-user', icon: MENU_ICONS.user, title: 'Bytt bruker', description: `${USERS[currentUser()].label} er valgt` },
+    { action: 'switch-user', icon: MENU_ICONS.user, title: 'Bytt bruker', description: `${USERS[currentUser()].label} er valgt${lockStatus()}` },
     ...(isTestMode() ? [] : [{ action: 'test-mode', icon: MENU_ICONS.testMode, title: 'Testmodus', description: 'Prøv en økt uten å lagre', className: 'test-mode-item' }]),
   ];
   return `
@@ -978,6 +986,13 @@ const setting = (index, title, description, control, className = '') => `
     ${control}
   </div>`;
 
+function lockDescription() {
+  const label = USERS[currentUser()].label;
+  if (lockedUser() === currentUser()) return `Appen åpner som ${label} uten å spørre. Du kan fortsatt bytte bruker i menyen.`;
+  if (lockedUser()) return `Appen er låst til ${USERS[lockedUser()].label}. Velg På for å låse den til ${label} i stedet.`;
+  return `Åpne appen som ${label} uten å velge bruker.`;
+}
+
 function renderSettings() {
   const userSettings = settings();
   return `
@@ -990,9 +1005,10 @@ function renderSettings() {
       ${setting(2, 'Ukemål', 'Økter per uke', settingStepper('weeklyGoal', 'Mål', 'økter'))}
       ${setting(3, 'Lyd', 'Når pausen er over', choiceControl('setting-choice', 'sound', userSettings.sound, ON_OFF, 'Lyd'), 'inline')}
       ${setting(4, 'Vibrasjon', 'Når pausen er over, og ved trykk', choiceControl('setting-choice', 'vibration', userSettings.vibration, ON_OFF, 'Vibrasjon'), 'inline')}
-      ${setting(5, 'Datapunkter i grafene', 'Per dag legger sammen settene fra samme dag.', choiceControl('setting-choice', 'chartPoints', userSettings.chartPoints, [['session', 'Per økt'], ['day', 'Per dag']], 'Datapunkter i grafene'))}
+      ${setting(5, 'Lås appen', lockDescription(), choiceControl('lock-user', 'locked', lockedUser() === currentUser(), ON_OFF, 'Lås appen'), 'inline')}
+      ${setting(6, 'Datapunkter i grafene', 'Per dag legger sammen settene fra samme dag.', choiceControl('setting-choice', 'chartPoints', userSettings.chartPoints, [['session', 'Per økt'], ['day', 'Per dag']], 'Datapunkter i grafene'))}
       <nav class="menu-list">
-        <button class="menu-item" data-action="theme" style="--i:6">
+        <button class="menu-item" data-action="theme" style="--i:7">
           <span class="menu-icon"><svg viewBox="0 0 24 24">${MENU_ICONS.theme}</svg></span>
           <span class="menu-text"><strong>Tema</strong><span>${THEMES[theme].label} er valgt</span></span>
           <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
@@ -1270,6 +1286,11 @@ const actions = {
   'setting-choice': (target) => {
     updateSettings({ [target.dataset.key]: JSON.parse(target.dataset.value) });
     statisticsOffsets.clear();
+    render();
+  },
+  'lock-user': (target) => {
+    if (JSON.parse(target.dataset.value)) lockUser(currentUser());
+    else if (lockedUser() === currentUser()) lockUser(null);
     render();
   },
   'exercise-choice': (target) => {

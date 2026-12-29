@@ -92,6 +92,28 @@ export function sessionUser() {
   }
 }
 
+// The user the app opens as without asking, on this device.
+const LOCKED_USER_KEY = 'treningsapp.lockedUser.v1';
+
+export function lockedUser() {
+  try {
+    const stored = localStorage.getItem(LOCKED_USER_KEY);
+    return stored in USERS ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Locks the app to a user, or unlocks it with null. Saved in test mode too. */
+export function lockUser(lockedUserId) {
+  try {
+    if (lockedUserId) localStorage.setItem(LOCKED_USER_KEY, lockedUserId);
+    else localStorage.removeItem(LOCKED_USER_KEY);
+  } catch {
+    // Blocked storage: the app asks for the user when it opens.
+  }
+}
+
 export function selectUser(nextUserId) {
   userId = nextUserId;
   try {
