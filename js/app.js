@@ -286,7 +286,7 @@ function leaveExercise() {
   const exercise = session.exercise;
   if (exercise && exercise.sets.length && !exercise.entryId) {
     const count = exercise.sets.length;
-    if (!confirm(`Avslutte apparatet? ${count === 1 ? 'Settet' : `De ${count} settene`} du har tatt blir lagret.`)) return false;
+    if (!confirm(`Avslutte øvelsen? ${count === 1 ? 'Settet' : `De ${count} settene`} du har tatt blir lagret.`)) return false;
     storeExerciseEntry();
   }
   session.exercise = null;
@@ -481,11 +481,11 @@ function renderList() {
   const cards = exercises.map(({ exercise, doneToday }, index) => machineCard(exercise, index, { action: 'choose', doneToday, showTarget: true }));
   const doneCount = exercises.filter(({ doneToday }) => doneToday).length;
   return `
-    ${topbar('Velg apparat', doneCount ? `${doneCount} ferdig i dag` : `${exercises.length} apparater`)}
+    ${topbar('Velg øvelse', doneCount ? `${doneCount} ferdig i dag` : `${exercises.length} øvelser`)}
     <section class="machine-grid">
       ${cards.join('')}
       <button class="machine-card add-card" data-action="add-exercise" style="--i:${Math.min(cards.length, 11)}">
-        <span class="add-plus">+</span><span>Nytt apparat</span>
+        <span class="add-plus">+</span><span>Ny øvelse</span>
       </button>
     </section>
     <div class="bottom-bar"><button class="button secondary wide" data-action="finish-day">Ferdig for i dag</button></div>`;
@@ -625,7 +625,7 @@ function renderExercise() {
           <div class="loads">${rows.map(bar).join('')}</div>
           <div class="rest-inline">${restPill()}</div>
           <div class="actions">
-            <button class="button primary wide" data-action="next-exercise">Neste apparat</button>
+            <button class="button primary wide" data-action="next-exercise">Neste øvelse</button>
             <button class="button secondary wide" data-action="finish-day">Ferdig for i dag</button>
           </div>
         </div>
@@ -702,7 +702,7 @@ function renderSummary() {
     ${topbar('Økta er ferdig', `${weekday[0].toUpperCase()}${weekday.slice(1)} ${formatDay(todayString())}`)}
     <section class="summary">
       <div class="summary-stats">
-        <div class="stat" style="--i:0"><strong data-count="${entries.length}">${entries.length}</strong><span>apparater</span></div>
+        <div class="stat" style="--i:0"><strong data-count="${entries.length}">${entries.length}</strong><span>øvelser</span></div>
         <div class="stat" style="--i:1"><strong data-count="${setCount}">${setCount}</strong><span>sett</span></div>
         <div class="stat" style="--i:2"><strong data-count="${Math.round(loadToday)}">${Math.round(loadToday).toLocaleString('nb-NO')}</strong><span>kg løftet totalt</span></div>
       </div>
@@ -766,7 +766,7 @@ function renderStatistics() {
     </article>`);
 
   return `
-    ${topbar('Statistikk', 'Total belastning per apparat')}
+    ${topbar('Statistikk', 'Progresjon per øvelse')}
     <section class="summary statistics">
       <div class="summary-stats">
         <div class="stat" style="--i:0"><strong data-count="${sessionDates().length}">${sessionDates().length}</strong><span>økter</span></div>
@@ -857,8 +857,8 @@ const MENU_ICONS = {
 
 function renderMenu() {
   const items = [
-    { action: 'machines', icon: MENU_ICONS.machines, title: 'Apparater', description: 'Muskler og progresjon per apparat' },
-    { action: 'statistics', icon: MENU_ICONS.statistics, title: 'Statistikk', description: 'Progresjon for alle apparater' },
+    { action: 'machines', icon: MENU_ICONS.machines, title: 'Øvelser', description: 'Muskler og progresjon per øvelse' },
+    { action: 'statistics', icon: MENU_ICONS.statistics, title: 'Statistikk', description: 'Progresjon for alle øvelser' },
     { action: 'export', icon: MENU_ICONS.export, title: 'Eksporter til logg', description: 'Kopier økter til log.md' },
     { action: 'theme', icon: MENU_ICONS.theme, title: 'Tema', description: `${THEMES[theme].label} er valgt` },
     { action: 'switch-user', icon: MENU_ICONS.user, title: 'Bytt bruker', description: `${USERS[currentUser()].label} er valgt` },
@@ -916,7 +916,7 @@ function renderUser() {
 function renderMachines() {
   const cards = sortedExercises().map(({ exercise }, index) => machineCard(exercise, index, { action: 'machine' }));
   return `
-    ${topbar('Apparater', 'Trykk for muskler og progresjon')}
+    ${topbar('Øvelser', 'Trykk for muskler og progresjon')}
     <section class="machine-grid machines">${cards.join('')}</section>`;
 }
 
@@ -928,14 +928,14 @@ function renderMachine() {
       <article class="progress-card" data-statistics-card="${exercise.id}" style="--delay:0.15s; --i:0">
         ${statisticsCardContent(exercise.id, { animate: true, delaySeconds: 0.3 })}
       </article>`
-    : '<p class="muted empty-history">Ingen økter registrert på dette apparatet ennå.</p>';
+    : '<p class="muted empty-history">Ingen økter registrert på denne øvelsen ennå.</p>';
   const canDelete = exercise.custom && session.exercise?.exerciseId !== exercise.id;
   return `
     ${topbar(exercise.name, muscleList(exercise.primary))}
     <section class="machine-detail">
       ${figureStage('machine-body', exercise)}
       ${chart}
-      ${canDelete ? '<button class="button secondary danger delete-machine" data-action="delete-machine">Slett apparat</button>' : ''}
+      ${canDelete ? '<button class="button secondary danger delete-machine" data-action="delete-machine">Slett øvelse</button>' : ''}
     </section>`;
 }
 
@@ -1217,10 +1217,10 @@ function openDeleteMachineDialog() {
   const sessionCount = entriesFor(exercise.id).length;
   dialog.querySelector('h2').textContent = `Slette ${exercise.name}?`;
   dialog.querySelector('[data-delete-text]').textContent = sessionCount
-    ? `${sessionCount === 1 ? 'Én økt' : `${sessionCount} økter`} med dette apparatet ligger i loggen. Beholder du historikken, vises den fortsatt i Statistikk, og den kommer tilbake hvis du legger til et apparat med nøyaktig samme navn.`
-    : 'Ingen økter med dette apparatet ligger i loggen.';
+    ? `${sessionCount === 1 ? 'Én økt' : `${sessionCount} økter`} med denne øvelsen ligger i loggen. Beholder du historikken, vises den fortsatt i Statistikk, og den kommer tilbake hvis du legger til en øvelse med nøyaktig samme navn.`
+    : 'Ingen økter med denne øvelsen ligger i loggen.';
   dialog.querySelector('button[value="keep"]').hidden = !sessionCount;
-  dialog.querySelector('button[value="all"]').textContent = sessionCount ? 'Slett apparat og historikk' : 'Slett apparat';
+  dialog.querySelector('button[value="all"]').textContent = sessionCount ? 'Slett øvelse og historikk' : 'Slett øvelse';
   dialog.onclose = () => {
     if (dialog.returnValue !== 'all' && dialog.returnValue !== 'keep') return;
     deleteCustomExercise(exercise.id, { keepHistory: dialog.returnValue === 'keep' });
