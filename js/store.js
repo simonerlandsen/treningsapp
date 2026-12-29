@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS = {
   sound: true,
   vibration: true,
   chartPoints: 'session',
+  statisticsPointCount: 5,
   theme: null,
   exercises: {},
 };

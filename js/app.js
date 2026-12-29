@@ -790,16 +790,16 @@ function renderSummary() {
 // ---------- Statistics ----------
 
 const STATISTICS_WINDOW_SIZES = [5, 10];
-let statisticsWindowSize = STATISTICS_WINDOW_SIZES[0];
+const statisticsWindowSize = () => settings().statisticsPointCount;
 // Points scrolled back from the newest entry, per exercise.
 const statisticsOffsets = new Map();
 
 function statisticsWindow(exerciseId) {
   const history = sortedHistory(exerciseId);
-  const maxOffset = Math.max(0, history.length - statisticsWindowSize);
+  const maxOffset = Math.max(0, history.length - statisticsWindowSize());
   const offset = Math.min(statisticsOffsets.get(exerciseId) ?? 0, maxOffset);
   const endIndex = history.length - offset;
-  const startIndex = Math.max(0, endIndex - statisticsWindowSize);
+  const startIndex = Math.max(0, endIndex - statisticsWindowSize());
   return { history, entries: history.slice(startIndex, endIndex), startIndex, endIndex, maxOffset };
 }
 
@@ -824,7 +824,7 @@ function statisticsCardContent(exerciseId, { animate, delaySeconds = 0 }) {
 const windowSizeControl = () => `
   <div class="segmented" role="group" aria-label="Antall punkter">
     ${STATISTICS_WINDOW_SIZES.map((size) => `
-      <button data-action="window-size" data-size="${size}" aria-pressed="${size === statisticsWindowSize}">${size} punkter</button>`).join('')}
+      <button data-action="window-size" data-size="${size}" aria-pressed="${size === statisticsWindowSize()}">${size} punkter</button>`).join('')}
   </div>`;
 
 function renderStatistics() {
@@ -878,7 +878,7 @@ appElement.addEventListener('pointerdown', (event) => {
     maxOffset,
     startX: event.clientX,
     startOffset: statisticsOffsets.get(exerciseId) ?? 0,
-    pixelsPerPoint: (svgWidth * PLOT_WIDTH_FRACTION) / Math.max(1, statisticsWindowSize - 1),
+    pixelsPerPoint: (svgWidth * PLOT_WIDTH_FRACTION) / Math.max(1, statisticsWindowSize() - 1),
     moved: false,
   };
 });
@@ -1324,7 +1324,7 @@ const actions = {
     navigate('machine');
   },
   'window-size': (target) => {
-    statisticsWindowSize = Number(target.dataset.size);
+    updateSettings({ statisticsPointCount: Number(target.dataset.size) });
     render();
   },
   'chart-point': (target) => showChartTooltip(target),
