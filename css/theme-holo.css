@@ -957,6 +957,27 @@
     grid-template-columns: 44px minmax(0, 1fr) 44px;
   }
 
+  /* A narrow stepper puts the value above two wide buttons, so a three-digit weight fits. */
+  .stepper {
+    container-type: inline-size;
+  }
+
+  @container (width < 180px) {
+    .stepper-row {
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+
+      > .step-value {
+        grid-column: 1 / -1;
+        grid-row: 1;
+      }
+    }
+
+    .step-button {
+      width: auto;
+    }
+  }
+
   .step-button {
     width: 44px;
     height: 52px;
@@ -1820,7 +1841,7 @@
     backdrop-filter: blur(6px);
   }
 
-  dialog input[name='name'],
+    dialog input[name='name'],
   dialog input[type='date'] {
     border-radius: 0;
     border: 1px solid var(--cyan-faint);

@@ -941,6 +941,17 @@ button.rest-pill {
   stroke-linejoin: round;
 }
 
+.edit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.edit-actions .button {
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
 .edit-panel {
   position: relative;
   width: 100%;
@@ -1601,15 +1612,15 @@ dialog input[type='date'] {
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.04em;
-  white-space: nowrap;
 }
 
 #test-banner span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 #test-banner button {
+  flex: none;
+  white-space: nowrap;
   min-height: 44px;
   padding: 6px 12px;
   border-radius: 999px;

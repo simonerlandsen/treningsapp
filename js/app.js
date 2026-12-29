@@ -13,6 +13,7 @@ import {
   currentDate,
   currentUser,
   deleteCustomExercise,
+  deleteEntry,
   entriesFor,
   exercisesIncludingHidden,
   findEntry,
@@ -325,17 +326,57 @@ function rate(value, faceButton) {
   show('rate');
 }
 
-function leaveExercise() {
+/** Asks what to do with the sets of an exercise left before the end: 'save', 'discard' or 'cancel'. */
+function askLeaveExercise(setCount) {
+  const dialog = document.getElementById('leave-exercise-dialog');
+  const single = setCount === 1;
+  dialog.querySelector('[data-leave-text]').textContent =
+    `Du har tatt ${single ? 'ett sett' : `${setCount} sett`}. Vil du lagre ${single ? 'det' : 'dem'} eller forkaste ${single ? 'det' : 'dem'}?`;
+  dialog.querySelector('button[value="save"]').textContent = single ? 'Lagre settet' : 'Lagre settene';
+  dialog.querySelector('button[value="discard"]').textContent = single ? 'Forkast settet' : 'Forkast settene';
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.onclose = () => resolve(['save', 'discard'].includes(dialog.returnValue) ? dialog.returnValue : 'cancel');
+  });
+}
+
+async function leaveExercise() {
   const exercise = session.exercise;
   if (exercise && exercise.sets.length && !exercise.entryId) {
-    const count = exercise.sets.length;
-    if (!confirm(`Avslutte øvelsen? ${count === 1 ? 'Settet' : `De ${count} settene`} du har tatt blir lagret.`)) return false;
-    storeExerciseEntry();
+    const choice = await askLeaveExercise(exercise.sets.length);
+    if (choice === 'cancel') return false;
+    if (choice === 'save') storeExerciseEntry();
+    else session.restEndsAt = null;
   }
   session.exercise = null;
   editingSetIndex = null;
   persist();
   return true;
+}
+
+/**
+ * Removes a set. With a fixed set count, a rated exercise that lacks a set goes back to take it.
+ * With no sets left, the exercise starts over and its stored entry is removed.
+ */
+function deleteSet(setIndex) {
+  const exercise = session.exercise;
+  exercise.sets.splice(setIndex, 1);
+  editingSetIndex = null;
+  if (!exercise.sets.length) {
+    if (exercise.entryId) deleteEntry(exercise.entryId);
+    Object.assign(exercise, { phase: 'set', entryId: null, rating: null, recommendation: null });
+    session.restEndsAt = null;
+  } else if (['rate', 'result'].includes(exercise.phase) && setCountOf(exercise) !== null && exercise.sets.length < setCountOf(exercise)) {
+    Object.assign(exercise, { phase: 'set', rating: null, recommendation: null });
+  } else if (exercise.rating) {
+    exercise.recommendation = recommendNext(exercise.sets, exercise.rating, recommendationOptions(exercise.exerciseId));
+  }
+  if (exercise.phase === 'set' || exercise.phase === 'rest') exercise.draft = draftForSet(exercise, exercise.sets.length);
+  if (exercise.entryId) storeExerciseEntry();
+  vibrate(20);
+  persist();
+  show('phase');
 }
 
 function finishRestEarly() {
@@ -422,7 +463,7 @@ function navigate(nextScreen, { parent = PARENT_SCREENS[nextScreen], kind = 'for
 
 function goBack() {
   if (screen === 'exercise') {
-    if (leaveExercise()) navigate('list', { kind: 'back' });
+    leaveExercise().then((left) => left && navigate('list', { kind: 'back' }));
   } else if (parentByScreen[screen]) {
     navigate(parentByScreen[screen], { kind: 'back' });
   }
@@ -572,7 +613,10 @@ function doneSetChips(exercise) {
         ${isBodyweight(exercise.exerciseId) ? '' : stepper('edit-w', 'Vekt', exercise.sets[editingSetIndex].w, 'kg', weightStepFor(exercise.exerciseId))}
         ${stepper('edit-r', 'Reps', exercise.sets[editingSetIndex].r, 'reps', 1)}
       </div>
-      <button class="button secondary wide" data-action="close-edit">Lagre</button>
+      <div class="edit-actions">
+        <button class="button secondary danger" data-action="delete-set">Slett sett</button>
+        <button class="button secondary" data-action="close-edit">Lukk</button>
+      </div>
     </div>` : ''}`;
 }
 
@@ -683,9 +727,11 @@ function renderExercise() {
             <p class="muted">${explanation}</p>
           </div>
           <div class="loads">${rows.map(bar).join('')}</div>
+          ${doneSetChips(exercise)}
           <div class="rest-inline">${restPill()}</div>
           <div class="actions">
             <button class="button primary wide" data-action="next-exercise">Neste øvelse</button>
+            <button class="button secondary wide" data-action="change-rating">Endre vurdering</button>
             <button class="button secondary wide" data-action="finish-day">Ferdig for i dag</button>
           </div>
         </div>
@@ -779,7 +825,7 @@ function renderSummary() {
     ${topbar('Økta er ferdig', `${weekday[0].toUpperCase()}${weekday.slice(1)} ${formatDay(todayString())}`)}
     <section class="summary">
       <div class="summary-stats">
-        <div class="stat" style="--i:0"><strong data-count="${entries.length}">${entries.length}</strong><span>øvelser</span></div>
+        <div class="stat" style="--i:0"><strong data-count="${cardEntries.length}">${cardEntries.length}</strong><span>øvelser</span></div>
         <div class="stat" style="--i:1"><strong data-count="${setCount}">${setCount}</strong><span>sett</span></div>
         ${loadToday || !repsToday
           ? `<div class="stat" style="--i:2"><strong data-count="${Math.round(loadToday)}">${Math.round(loadToday).toLocaleString('nb-NO')}</strong><span>kg løftet totalt</span></div>`
@@ -1124,12 +1170,16 @@ function renderTestBanner() {
     });
   }
   const weekday = currentDate().toLocaleDateString('nb-NO', { weekday: 'short' });
-  banner.innerHTML = `<span>TEST · ${weekday} ${formatDay(todayString())} · lagres ikke</span><button data-action="exit-test">Avslutt</button>`;
+  banner.innerHTML = `<span>TEST · lagres ikke · ${weekday} ${formatDay(todayString())}</span><button data-action="exit-test">Avslutt</button>`;
   document.documentElement.style.setProperty('--banner-height', `${banner.offsetHeight}px`);
 }
 
 // Replaces the current view. A view that a theme transition is animating away keeps its place.
+// When the current view came on screen.
+let viewShownAt = 0;
+
 function render({ entering = false, kind = 'none' } = {}) {
+  if (entering) viewShownAt = performance.now();
   renderTestBanner();
   const renderers = {
     home: renderHome,
@@ -1248,13 +1298,19 @@ const actions = {
     editingSetIndex = null;
     render();
   },
-  rate: (target) => rate(Number(target.dataset.value), target),
-  'next-exercise': () => {
-    leaveExercise();
-    navigate('list');
+  'delete-set': () => deleteSet(editingSetIndex),
+  'change-rating': () => {
+    session.exercise.phase = 'rate';
+    editingSetIndex = null;
+    persist();
+    show('phase');
   },
-  'finish-day': () => {
-    if (!leaveExercise()) return;
+  rate: (target) => rate(Number(target.dataset.value), target),
+  'next-exercise': async () => {
+    if (await leaveExercise()) navigate('list');
+  },
+  'finish-day': async () => {
+    if (!(await leaveExercise())) return;
     navigate(todaysEntries().length ? 'summary' : 'home');
   },
   home: () => navigate('home', { kind: 'back' }),
@@ -1363,9 +1419,14 @@ const actions = {
   },
 };
 
+// A quick second tap on a button lands on the button in the same place on the next screen.
+const ACTIONS_GUARDED_AFTER_SCREEN_CHANGE = new Set(['complete-set', 'skip-rest', 'finish-exercise', 'rate']);
+const SCREEN_CHANGE_GUARD_MS = 500;
+
 appElement.addEventListener('click', (event) => {
   const target = event.target.closest('[data-action]');
   if (!target) return;
+  if (ACTIONS_GUARDED_AFTER_SCREEN_CHANGE.has(target.dataset.action) && performance.now() - viewShownAt < SCREEN_CHANGE_GUARD_MS) return;
   activeTheme.press(target, event);
   actions[target.dataset.action]?.(target);
 });

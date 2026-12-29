@@ -203,6 +203,11 @@ export function saveEntry(entry) {
   save();
 }
 
+export function deleteEntry(id) {
+  data.entries = data.entries.filter((entry) => entry.id !== id);
+  save();
+}
+
 /**
  * The sets to aim for next time: the stored recommendation, else a repeat of the last session.
  * setCount null keeps the number of sets from last time.

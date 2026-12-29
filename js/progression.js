@@ -33,7 +33,7 @@ export function recommendNext(sets, rating, { bodyweight = false, weightStep = W
   const heaviestWeight = Math.max(...sets.map((set) => set.w));
   const candidates = [];
 
-  const repsAtLimit = direction > 0 ? !bodyweight && sets.some((set) => set.r >= maxReps) : sets.every((set) => set.r <= 1);
+  const repsAtLimit = direction > 0 ? !bodyweight && sets.some((set) => set.r >= maxReps) : sets.some((set) => set.r <= 1);
   if (!repsAtLimit) {
     candidates.push({ kind: 'reps', sets: sets.map((set) => ({ w: set.w, r: set.r + direction })) });
   }
