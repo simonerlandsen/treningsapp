@@ -92,23 +92,23 @@ export function sessionUser() {
   }
 }
 
-// The user the app opens as without asking, on this device.
-const LOCKED_USER_KEY = 'treningsapp.lockedUser.v1';
+// The user the app opens as without the user chooser, on this device. Renaming the key would drop a stored choice.
+const START_USER_KEY = 'treningsapp.lockedUser.v1';
 
-export function lockedUser() {
+export function startUser() {
   try {
-    const stored = localStorage.getItem(LOCKED_USER_KEY);
+    const stored = localStorage.getItem(START_USER_KEY);
     return stored in USERS ? stored : null;
   } catch {
     return null;
   }
 }
 
-/** Locks the app to a user, or unlocks it with null. Saved in test mode too. */
-export function lockUser(lockedUserId) {
+/** Sets the user the app opens as, or null to show the user chooser. Saved in test mode too. */
+export function saveStartUser(startUserId) {
   try {
-    if (lockedUserId) localStorage.setItem(LOCKED_USER_KEY, lockedUserId);
-    else localStorage.removeItem(LOCKED_USER_KEY);
+    if (startUserId) localStorage.setItem(START_USER_KEY, startUserId);
+    else localStorage.removeItem(START_USER_KEY);
   } catch {
     // Blocked storage: the app asks for the user when it opens.
   }
