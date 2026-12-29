@@ -28,14 +28,17 @@ import {
   saveEntry,
   selectUser,
   sessionUser,
+  settings,
   startTestMode,
   todayString,
+  updateSettings,
 } from './store.js';
 import { THEMES, applyTheme, currentTheme, saveTheme } from './theme.js';
 import { activeTheme } from './themes/index.js';
 
-const REST_MS = 120_000;
 const WEEKLY_SESSION_GOAL = 2;
+const REST_STEP_SECONDS = 30;
+const REST_LIMITS_SECONDS = { min: 30, max: 600 };
 const MONTHS = ['jan', 'feb', 'mars', 'april', 'mai', 'juni', 'juli', 'aug', 'sept', 'okt', 'nov', 'des'];
 const RATINGS = [
   { value: 1, label: 'Tungt' },
@@ -45,11 +48,11 @@ const RATINGS = [
   { value: 5, label: 'Veldig bra' },
 ];
 
-const theme = currentTheme();
-applyTheme(theme);
-const appElement = document.getElementById('app');
-const body = createBodyView(THEMES[theme].body);
-activeTheme.mount();
+// A user's theme is in their settings. Their first theme is the one the device shows now.
+function userTheme() {
+  if (!(settings().theme in THEMES)) updateSettings({ theme: currentTheme() });
+  return settings().theme;
+}
 
 // Persisted per user so a reload or a killed app does not lose sets or the rest timer.
 let session = { exercise: null, restEndsAt: null };
@@ -60,6 +63,13 @@ if (sessionUser()) {
   session = loadActive() ?? session;
   screen = session.exercise ? 'exercise' : 'home';
 }
+
+// The user chooser shows the theme the device showed last.
+const theme = currentUser() ? userTheme() : currentTheme();
+applyTheme(theme);
+const appElement = document.getElementById('app');
+const body = createBodyView(THEMES[theme].body);
+activeTheme.mount();
 let editingSetIndex = null;
 // The machine shown on the machine screen, chosen from the menu's machine list.
 let selectedMachineId = null;
@@ -146,6 +156,10 @@ const muscleList = (names) => names.map((name) => MUSCLE_NAMES[name]).join(' · 
 const isBodyweight = (exerciseId) => Boolean(findExercise(exerciseId)?.bodyweight);
 const weightStepFor = (exerciseId) => findExercise(exerciseId)?.weightStep ?? WEIGHT_STEP;
 const recommendationOptions = (exerciseId) => ({ bodyweight: isBodyweight(exerciseId), weightStep: weightStepFor(exerciseId) });
+
+const restDurationMs = () => settings().restSeconds * 1000;
+// A rest keeps the length it started with, even if the setting changes during it.
+const restTotalMs = () => session.restTotalMs ?? restDurationMs();
 
 // ---------- Derived data ----------
 
@@ -257,7 +271,8 @@ function startExercise(exerciseId) {
 function completeSet() {
   const exercise = session.exercise;
   exercise.sets.push({ ...exercise.draft });
-  session.restEndsAt = Date.now() + REST_MS;
+  session.restTotalMs = restDurationMs();
+  session.restEndsAt = Date.now() + session.restTotalMs;
   vibrate(40);
   if (exercise.sets.length < SETS_PER_EXERCISE) {
     exercise.phase = 'rest';
@@ -328,7 +343,7 @@ function tick() {
     element.textContent = remaining > 0 ? formatClock(remaining) : 'Klar!';
   }
   for (const element of document.querySelectorAll('[data-timer-ring]')) {
-    element.style.strokeDashoffset = String(1 - (remaining > 0 ? remaining / REST_MS : 0));
+    element.style.strokeDashoffset = String(1 - (remaining > 0 ? remaining / restTotalMs() : 0));
   }
   for (const element of document.querySelectorAll('[data-rest-dial]')) {
     element.classList.toggle('ending', remaining !== null && remaining > 0 && remaining < 10_000);
@@ -368,7 +383,8 @@ const PARENT_SCREENS = {
   machine: 'machines',
   statistics: 'menu',
   export: 'menu',
-  theme: 'menu',
+  settings: 'menu',
+  theme: 'settings',
 };
 const parentByScreen = { ...PARENT_SCREENS };
 
@@ -506,15 +522,15 @@ function renderList() {
     <div class="bottom-bar"><button class="button secondary wide" data-action="finish-day">Ferdig for i dag</button></div>`;
 }
 
-const stepper = (field, label, value, unit, step) => `
+const stepper = (field, label, value, unit, step, action = 'step') => `
   <div class="stepper" data-stepper="${field}">
     <span class="stepper-label">${label}</span>
     <div class="stepper-row">
-      <button class="step-button" data-action="step" data-field="${field}" data-step="${-step}" aria-label="${label} ned">
+      <button class="step-button" data-action="${action}" data-field="${field}" data-step="${-step}" aria-label="${label} ned">
         <svg viewBox="0 0 18 18"><path d="M3 9h12"/></svg>
       </button>
       <div class="step-value"><span data-value="${field}">${value}</span><small>${unit}</small></div>
-      <button class="step-button" data-action="step" data-field="${field}" data-step="${step}" aria-label="${label} opp">
+      <button class="step-button" data-action="${action}" data-field="${field}" data-step="${step}" aria-label="${label} opp">
         <svg viewBox="0 0 18 18"><path d="M3 9h12M9 3v12"/></svg>
       </button>
     </div>
@@ -679,8 +695,17 @@ function todaysEntries() {
   return allEntries().filter((entry) => entry.date.startsWith(today)).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** The entries oldest first, or one per day with that day's sets together, as the user has chosen. */
 function sortedHistory(exerciseId) {
-  return entriesFor(exerciseId).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const entries = entriesFor(exerciseId).slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (settings().chartPoints !== 'day') return entries;
+  const entryByDay = new Map();
+  for (const entry of entries) {
+    const sameDay = entryByDay.get(entry.date.slice(0, 10));
+    if (sameDay) sameDay.sets = [...sameDay.sets, ...entry.sets];
+    else entryByDay.set(entry.date.slice(0, 10), { ...entry, sets: [...entry.sets] });
+  }
+  return [...entryByDay.values()];
 }
 
 /** Change in total load, or total reps, from the second-newest to the newest of the entries. */
@@ -711,7 +736,11 @@ function renderSummary() {
   const repsToday = entries.reduce((sum, entry) => sum + progressValue(entry.sets, { bodyweight: true }), 0);
   const weekday = currentDate().toLocaleDateString('nb-NO', { weekday: 'long' });
 
-  const cards = entries.map((entry, index) => {
+  // With one point per day, an exercise done twice today gets one card.
+  const cardEntries = settings().chartPoints === 'day'
+    ? entries.filter((entry, index) => entries.findIndex((other) => other.exerciseId === entry.exerciseId) === index)
+    : entries;
+  const cards = cardEntries.map((entry, index) => {
     const history = sortedHistory(entry.exerciseId).filter((other) => other.date <= entry.date).slice(-SUMMARY_DATA_POINTS);
     const delay = 0.25 + index * 0.18;
     return `
@@ -877,6 +906,7 @@ const MENU_ICONS = {
   export: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   testMode: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   theme: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
 };
 
@@ -885,7 +915,7 @@ function renderMenu() {
     { action: 'machines', icon: MENU_ICONS.machines, title: 'Øvelser', description: 'Muskler og progresjon per øvelse' },
     { action: 'statistics', icon: MENU_ICONS.statistics, title: 'Statistikk', description: 'Progresjon for alle øvelser' },
     { action: 'export', icon: MENU_ICONS.export, title: 'Eksporter til logg', description: 'Kopier økter til log.md' },
-    { action: 'theme', icon: MENU_ICONS.theme, title: 'Tema', description: `${THEMES[theme].label} er valgt` },
+    { action: 'settings', icon: MENU_ICONS.settings, title: 'Konfigurasjon', description: `Pause ${formatClock(restDurationMs())} · ${THEMES[theme].label}` },
     { action: 'switch-user', icon: MENU_ICONS.user, title: 'Bytt bruker', description: `${USERS[currentUser()].label} er valgt` },
     ...(isTestMode() ? [] : [{ action: 'test-mode', icon: MENU_ICONS.testMode, title: 'Testmodus', description: 'Prøv en økt uten å lagre', className: 'test-mode-item' }]),
   ];
@@ -898,6 +928,31 @@ function renderMenu() {
         <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
       </button>`).join('')}
     </nav>`;
+}
+
+function renderSettings() {
+  const chartPointOptions = [['session', 'Per økt'], ['day', 'Per dag']];
+  return `
+    ${topbar('Konfigurasjon', `Gjelder for ${USERS[currentUser()].label}`)}
+    <section class="settings">
+      <div class="setting" style="--i:0">
+        <div class="menu-text"><strong>Pause</strong><span>Mellom sett og øvelser</span></div>
+        ${stepper('rest', 'Lengde', formatClock(restDurationMs()), 'min', REST_STEP_SECONDS, 'rest-step')}
+      </div>
+      <div class="setting" style="--i:1">
+        <div class="menu-text"><strong>Datapunkter i grafene</strong><span>Per dag legger sammen settene fra samme dag.</span></div>
+        <div class="segmented" role="group" aria-label="Datapunkter i grafene">${chartPointOptions.map(([value, label]) => `
+          <button data-action="chart-points" data-value="${value}" aria-pressed="${settings().chartPoints === value}">${label}</button>`).join('')}
+        </div>
+      </div>
+      <nav class="menu-list">
+        <button class="menu-item" data-action="theme" style="--i:2">
+          <span class="menu-icon"><svg viewBox="0 0 24 24">${MENU_ICONS.theme}</svg></span>
+          <span class="menu-text"><strong>Tema</strong><span>${THEMES[theme].label} er valgt</span></span>
+          <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </nav>
+    </section>`;
 }
 
 function renderTheme() {
@@ -1013,6 +1068,7 @@ function render({ entering = false, kind = 'none' } = {}) {
     machines: renderMachines,
     machine: renderMachine,
     theme: renderTheme,
+    settings: renderSettings,
     user: renderUser,
   };
   if (screen === 'exercise' && !session.exercise) screen = 'list';
@@ -1046,7 +1102,7 @@ function render({ entering = false, kind = 'none' } = {}) {
     entering,
     rating: session.exercise?.rating ?? null,
     restRemainingMs: () => (session.restEndsAt ? session.restEndsAt - Date.now() : null),
-    restTotalMs: REST_MS,
+    restTotalMs: restTotalMs(),
   });
 }
 
@@ -1066,6 +1122,14 @@ function updateValues(direction = 0) {
   });
 }
 
+// A stepper shakes when its value is at a limit.
+function bumpStepper(field) {
+  const stepperElement = currentView().querySelector(`[data-stepper="${field}"]`);
+  stepperElement?.classList.remove('bump');
+  void stepperElement?.offsetWidth;
+  stepperElement?.classList.add('bump');
+}
+
 function step(field, amount) {
   const exercise = session.exercise;
   const minimum = { w: 0, r: 1 };
@@ -1073,10 +1137,7 @@ function step(field, amount) {
   const values = field === key ? exercise.draft : exercise.sets[editingSetIndex];
   const nextValue = Math.max(minimum[key], values[key] + amount);
   if (nextValue === values[key]) {
-    const stepperElement = currentView().querySelector(`[data-stepper="${field}"]`);
-    stepperElement?.classList.remove('bump');
-    void stepperElement?.offsetWidth;
-    stepperElement?.classList.add('bump');
+    bumpStepper(field);
     return;
   }
   values[key] = nextValue;
@@ -1132,14 +1193,36 @@ const actions = {
   'choose-theme': (target) => {
     const name = target.dataset.themeName;
     if (name === theme) return;
+    updateSettings({ theme: name });
     saveTheme(name);
     location.reload();
+  },
+  settings: () => navigate('settings'),
+  'rest-step': (target) => {
+    const restSeconds = settings().restSeconds + Number(target.dataset.step);
+    if (restSeconds < REST_LIMITS_SECONDS.min || restSeconds > REST_LIMITS_SECONDS.max) {
+      bumpStepper('rest');
+      return;
+    }
+    updateSettings({ restSeconds });
+    vibrate(8);
+    currentView().querySelector('[data-value="rest"]').textContent = formatClock(restSeconds * 1000);
+  },
+  'chart-points': (target) => {
+    updateSettings({ chartPoints: target.dataset.value });
+    statisticsOffsets.clear();
+    render();
   },
   'switch-user': (target) => navigate('user', { parent: target.dataset.parent ?? 'menu' }),
   'choose-user': (target) => {
     const userId = target.dataset.userId;
     if (userId !== currentUser()) {
       selectUser(userId);
+      if (userTheme() !== theme) {
+        saveTheme(userTheme());
+        location.reload();
+        return;
+      }
       session = loadActive() ?? { exercise: null, restEndsAt: null };
       editingSetIndex = null;
       statisticsOffsets.clear();

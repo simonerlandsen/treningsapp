@@ -1,4 +1,4 @@
-// The visual theme. Stored outside the app data so it also applies in test mode.
+// The theme the device showed last, for the user chooser. Each user's own theme is in their settings.
 const THEME_KEY = 'treningsapp.theme.v1';
 
 export const THEMES = {

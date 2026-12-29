@@ -214,7 +214,7 @@
   .view.is-entering :where(.stats, .start-zone, .home-figure, .stat, .machine-card, .set-progress, .steppers, .hint,
     .exercise-controls > .done-button, .rest-side > *, .center-title, .face, .exercise-controls > .done-sets,
     .recommendation, .loads, .exercise-controls > .actions, .statistics-controls, .progress-card, .summary > .button,
-    .menu-item, .theme-option, .user-heading, .export-card, .machine-detail > .body-stage, .empty-history) {
+    .menu-item, .theme-option, .user-heading, .setting, .export-card, .machine-detail > .body-stage, .empty-history) {
     animation: aurora-rise 720ms var(--ease-spring) backwards;
     animation-delay: calc(var(--enter-delay, 0ms) + 90ms + (var(--rise, 0) + var(--i, 0)) * var(--stagger));
   }

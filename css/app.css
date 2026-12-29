@@ -1733,6 +1733,30 @@ dialog input[type='date'] {
   background: radial-gradient(circle, var(--accent) 45%, transparent 50%);
 }
 
+/* ---------- Settings ---------- */
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 640px;
+}
+
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setting .segmented {
+  align-self: stretch;
+}
+
+.setting .segmented button {
+  flex: 1;
+}
+
 .menu-item.test-mode-item {
   color: #ffd84d;
   background: rgba(255, 216, 77, 0.08);

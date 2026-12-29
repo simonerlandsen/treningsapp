@@ -3,11 +3,15 @@ import { BUILT_IN_EXERCISES } from './exercises.js';
 
 export const SETS_PER_EXERCISE = 3;
 
-// Each user has their own log and active session. Simon's keys have no user suffix, so data stored before users existed stays his.
+// Each user has their own log, active session and settings. Simon's keys have no user suffix, so data stored before users existed stays his.
 export const USERS = {
-  simon: { label: 'Simon', dataKey: 'treningsapp.data.v1', activeKey: 'treningsapp.active.v1', seeded: true },
-  isak: { label: 'Isak', dataKey: 'treningsapp.data.isak.v1', activeKey: 'treningsapp.active.isak.v1' },
+  simon: { label: 'Simon', dataKey: 'treningsapp.data.v1', activeKey: 'treningsapp.active.v1', settingsKey: 'treningsapp.settings.v1', seeded: true },
+  isak: { label: 'Isak', dataKey: 'treningsapp.data.isak.v1', activeKey: 'treningsapp.active.isak.v1', settingsKey: 'treningsapp.settings.isak.v1' },
 };
+
+// chartPoints: 'session' draws one point per entry, 'day' one point per day with that day's sets added up.
+// theme is filled in when the user is first selected, from the theme the device showed last.
+export const DEFAULT_SETTINGS = { restSeconds: 120, chartPoints: 'session', theme: null };
 
 function readJson(key) {
   try {
@@ -174,6 +178,20 @@ export function loadActive() {
 
 export function saveActive(active) {
   writeJson(USERS[userId].activeKey, active);
+}
+
+/** The user's settings. They are saved in test mode too, because they are not training data. */
+export const readUserSettings = (settingsUserId) => ({ ...DEFAULT_SETTINGS, ...readJson(USERS[settingsUserId].settingsKey) });
+
+// The defaults until a user is chosen.
+export const settings = () => (userId ? readUserSettings(userId) : { ...DEFAULT_SETTINGS });
+
+export function updateSettings(changes) {
+  try {
+    localStorage.setItem(USERS[userId].settingsKey, JSON.stringify({ ...settings(), ...changes }));
+  } catch {
+    // Blocked storage: the change is lost.
+  }
 }
 
 /** Whether the user has an exercise in progress. */
