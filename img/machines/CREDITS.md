@@ -5,3 +5,5 @@ The drawings in this folder are from [Everkinetic](https://github.com/everkineti
 removed, the lines are recoloured for a dark theme, and the assisted pull-up and chin-up drawings have a
 resistance band drawn in, all by `tools/make-machine-images.mjs`. The changed drawings are shared under the same
 licence.
+
+`hand-grip-start.svg` and `hand-grip-end.svg` are drawn for this app by `tools/make-hand-grip-images.mjs`.

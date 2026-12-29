@@ -1,4 +1,4 @@
-const CACHE = 'treningsapp-v19';
+const CACHE = 'treningsapp-v20';
 const NETWORK_TIMEOUT_MS = 3000;
 const FILES = [
   './',
@@ -77,6 +77,8 @@ const FILES = [
   'img/machines/assisted-chin-up-end.svg',
   'img/machines/dumbbell-curl-start.svg',
   'img/machines/dumbbell-curl-end.svg',
+  'img/machines/hand-grip-start.svg',
+  'img/machines/hand-grip-end.svg',
   'vendor/three/three.module.min.js',
   'vendor/three/addons/loaders/GLTFLoader.js',
   'vendor/three/addons/postprocessing/EffectComposer.js',

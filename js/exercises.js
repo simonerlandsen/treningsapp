@@ -45,4 +45,5 @@ export const BUILT_IN_EXERCISES = [
   { id: 'assisted-pull-up', name: 'Pull-ups med strikk', primary: ['lats', 'upperBack'], secondary: ['biceps', 'rearDelts', 'forearms'], bodyweight: true },
   { id: 'assisted-chin-up', name: 'Chin-ups med strikk', primary: ['lats', 'biceps'], secondary: ['upperBack', 'forearms'], bodyweight: true },
   { id: 'dumbbell-curl', name: 'Biceps-curl med manual', primary: ['biceps'], secondary: ['forearms'], startWeight: 4, weightStep: 1 },
+  { id: 'hand-grip', name: 'Kraftgrep', primary: ['forearms'], secondary: [], weightStep: 1 },
 ];
