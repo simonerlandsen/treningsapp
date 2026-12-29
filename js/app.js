@@ -36,9 +36,6 @@ import {
 import { THEMES, applyTheme, currentTheme, saveTheme } from './theme.js';
 import { activeTheme } from './themes/index.js';
 
-const WEEKLY_SESSION_GOAL = 2;
-const REST_STEP_SECONDS = 30;
-const REST_LIMITS_SECONDS = { min: 30, max: 600 };
 const MONTHS = ['jan', 'feb', 'mars', 'april', 'mai', 'juni', 'juli', 'aug', 'sept', 'okt', 'nov', 'des'];
 const RATINGS = [
   { value: 1, label: 'Tungt' },
@@ -156,6 +153,8 @@ const muscleList = (names) => names.map((name) => MUSCLE_NAMES[name]).join(' · 
 const isBodyweight = (exerciseId) => Boolean(findExercise(exerciseId)?.bodyweight);
 const weightStepFor = (exerciseId) => findExercise(exerciseId)?.weightStep ?? WEIGHT_STEP;
 const recommendationOptions = (exerciseId) => ({ bodyweight: isBodyweight(exerciseId), weightStep: weightStepFor(exerciseId) });
+// The number of sets in an exercise, or null when the user ends it. Exercises started before the setting have 3.
+const setCountOf = (exercise) => (exercise.setCount === undefined ? SETS_PER_EXERCISE : exercise.setCount);
 
 const restDurationMs = () => settings().restSeconds * 1000;
 // A rest keeps the length it started with, even if the setting changes during it.
@@ -208,6 +207,7 @@ function sortedExercises() {
 
 let audioContext = null;
 function beep(times = 3) {
+  if (!settings().sound) return;
   try {
     audioContext ??= new AudioContext();
     for (let i = 0; i < times; i++) {
@@ -229,6 +229,7 @@ function beep(times = 3) {
 
 // Before the first real tap the browser blocks vibration and logs an error, for example after a reload during rest.
 const vibrate = (pattern) => {
+  if (!settings().vibration) return;
   if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   navigator.vibrate?.(pattern);
 };
@@ -250,18 +251,22 @@ async function keepScreenOn(on) {
 
 // ---------- Session flow ----------
 
+// With a free set count, sets past the plan repeat its last set.
+const plannedSet = (exercise, setIndex) => exercise.plan[Math.min(setIndex, exercise.plan.length - 1)];
+
 function draftForSet(exercise, setIndex) {
-  const planned = exercise.plan[setIndex];
+  const planned = plannedSet(exercise, setIndex);
   if (setIndex === 0) return { ...planned };
   // Keep a weight change from the previous set.
   const previousDone = exercise.sets[setIndex - 1];
-  const previousPlanned = exercise.plan[setIndex - 1];
+  const previousPlanned = plannedSet(exercise, setIndex - 1);
   return { w: Math.max(0, planned.w + previousDone.w - previousPlanned.w), r: planned.r };
 }
 
 function startExercise(exerciseId) {
-  const plan = plannedSets(exerciseId);
-  session.exercise = { exerciseId, plan, sets: [], phase: 'set', entryId: null, rating: null, recommendation: null };
+  const setCount = settings().freeSetCount ? null : settings().setCount;
+  const plan = plannedSets(exerciseId, setCount);
+  session.exercise = { exerciseId, plan, setCount, sets: [], phase: 'set', entryId: null, rating: null, recommendation: null };
   session.exercise.draft = draftForSet(session.exercise, 0);
   editingSetIndex = null;
   persist();
@@ -274,7 +279,7 @@ function completeSet() {
   session.restTotalMs = restDurationMs();
   session.restEndsAt = Date.now() + session.restTotalMs;
   vibrate(40);
-  if (exercise.sets.length < SETS_PER_EXERCISE) {
+  if (setCountOf(exercise) === null || exercise.sets.length < setCountOf(exercise)) {
     exercise.phase = 'rest';
     exercise.draft = draftForSet(exercise, exercise.sets.length);
   } else {
@@ -457,7 +462,8 @@ function renderHome() {
   const since30 = localDateTimeString(new Date(currentDate().getTime() - 30 * 86_400_000)).slice(0, 10);
   const sessionsLast30 = dates.filter((date) => date >= since30).length;
   const lastDate = dates.at(-1);
-  const weekDots = Array.from({ length: Math.max(WEEKLY_SESSION_GOAL, sessionsThisWeek) }, (_, i) =>
+  const weeklyGoal = settings().weeklyGoal;
+  const weekDots = Array.from({ length: Math.max(weeklyGoal, sessionsThisWeek) }, (_, i) =>
     `<span class="week-dot ${i < sessionsThisWeek ? 'filled' : ''}"></span>`).join('');
 
   return `
@@ -472,13 +478,13 @@ function renderHome() {
         <div class="stats" data-action="home-statistics" role="button" aria-label="Vis statistikk">
           <div class="stat" style="--i:0">
             <div class="week-dots">${weekDots}</div>
-            <span>${sessionsThisWeek} av ${WEEKLY_SESSION_GOAL} denne uka</span>
+            <span>${sessionsThisWeek} av ${weeklyGoal} denne uka</span>
           </div>
           <div class="stat" style="--i:1"><strong data-count="${sessionsLast30}">${sessionsLast30}</strong><span>økter på 30 dager</span></div>
           <div class="stat" style="--i:2"><strong>${lastDate ? formatRecentDayHtml(lastDate) : '–'}</strong><span>siste økt</span></div>
         </div>
       </div>
-      <div class="start-zone">${activeTheme.startButton({ sessionsThisWeek, weeklyGoal: WEEKLY_SESSION_GOAL })}</div>
+      <div class="start-zone">${activeTheme.startButton({ sessionsThisWeek, weeklyGoal })}</div>
       <div class="home-figure">
         <div class="figure-canvas" data-body-stage></div>
         <div class="body-frame" data-body-frame></div>
@@ -556,7 +562,9 @@ function doneSetChips(exercise) {
 }
 
 function setDots(exercise) {
-  return `<div class="set-dots">${Array.from({ length: SETS_PER_EXERCISE }, (_, i) => {
+  // With a free set count, the dots are the sets taken and the one after.
+  const dotCount = setCountOf(exercise) ?? exercise.sets.length + 1;
+  return `<div class="set-dots">${Array.from({ length: dotCount }, (_, i) => {
     const state = i < exercise.sets.length ? 'done' : i === exercise.sets.length && exercise.phase === 'set' ? 'current' : '';
     return `<span class="set-dot ${state}"></span>`;
   }).join('')}</div>`;
@@ -597,6 +605,7 @@ function renderExercise() {
           <div class="actions">
             ${isTestMode() ? `<button class="button test wide" data-action="skip-time">${SKIP_ICON}Hopp over tiden</button>` : ''}
             <button class="button primary wide" data-action="skip-rest">Start sett ${exercise.sets.length + 1} nå</button>
+            ${setCountOf(exercise) === null ? '<button class="button secondary wide" data-action="finish-exercise">Avslutt øvelsen</button>' : ''}
           </div>
         </div>
       </section>`;
@@ -669,19 +678,20 @@ function renderExercise() {
   }
 
   const setIndex = exercise.sets.length;
-  const planned = exercise.plan[setIndex];
+  const planned = plannedSet(exercise, setIndex);
   const target = previous?.recommendation && previous.recommendation.kind !== 'same' ? `<b>Mål: ${formatSet(planned)}</b>` : 'Som forrige gang';
   return `${header}
     <section class="exercise set-phase">
       ${figureStage('', definition)}
       <div class="exercise-controls">
-        <div class="set-progress">${setDots(exercise)}<span class="set-label">Sett <b>${setIndex + 1}</b> av ${SETS_PER_EXERCISE}</span></div>
+        <div class="set-progress">${setDots(exercise)}<span class="set-label">Sett <b>${setIndex + 1}</b>${setCountOf(exercise) ? ` av ${setCountOf(exercise)}` : ''}</span></div>
         <div class="steppers ${definition.bodyweight ? 'single' : ''}">
           ${definition.bodyweight ? '' : stepper('w', 'Vekt', exercise.draft.w, 'kg', weightStepFor(exercise.exerciseId))}
           ${stepper('r', 'Reps', exercise.draft.r, 'reps', 1)}
         </div>
         <p class="hint">${target}${previous ? ` · Sist: ${formatSetsShort(previous.sets)}` : ''}</p>
         <button class="done-button" data-action="complete-set">Ferdig</button>
+        ${setCountOf(exercise) === null && setIndex > 0 ? '<button class="button secondary wide" data-action="finish-exercise">Avslutt øvelsen</button>' : ''}
       </div>
     </section>`;
 }
@@ -930,23 +940,47 @@ function renderMenu() {
     </nav>`;
 }
 
+// Settings changed with a stepper: the settings key, the step, the limits and how the value is shown.
+const SETTING_STEPPERS = {
+  rest: { key: 'restSeconds', step: 30, min: 30, max: 600, format: (seconds) => formatClock(seconds * 1000) },
+  setCount: { key: 'setCount', step: 1, min: 1, max: 10, format: String },
+  weeklyGoal: { key: 'weeklyGoal', step: 1, min: 1, max: 7, format: String },
+};
+
+const settingStepper = (field, label, unit) => {
+  const { key, step, format } = SETTING_STEPPERS[field];
+  return stepper(field, label, format(settings()[key]), unit, step, 'setting-step');
+};
+
+/** A segmented control that stores one of the values under key, with the given action. */
+const choiceControl = (action, key, current, options, label) => `
+  <div class="segmented" role="group" aria-label="${label}">${options.map(([value, text]) => `
+    <button data-action="${action}" data-key="${key}" data-value='${JSON.stringify(value)}' aria-pressed="${current === value}">${text}</button>`).join('')}
+  </div>`;
+
+const ON_OFF = [[true, 'På'], [false, 'Av']];
+
+const setting = (index, title, description, control, className = '') => `
+  <div class="setting ${className}" style="--i:${index}">
+    <div class="menu-text"><strong>${title}</strong><span>${description}</span></div>
+    ${control}
+  </div>`;
+
 function renderSettings() {
-  const chartPointOptions = [['session', 'Per økt'], ['day', 'Per dag']];
+  const userSettings = settings();
   return `
     ${topbar('Konfigurasjon', `Gjelder for ${USERS[currentUser()].label}`)}
     <section class="settings">
-      <div class="setting" style="--i:0">
-        <div class="menu-text"><strong>Pause</strong><span>Mellom sett og øvelser</span></div>
-        ${stepper('rest', 'Lengde', formatClock(restDurationMs()), 'min', REST_STEP_SECONDS, 'rest-step')}
-      </div>
-      <div class="setting" style="--i:1">
-        <div class="menu-text"><strong>Datapunkter i grafene</strong><span>Per dag legger sammen settene fra samme dag.</span></div>
-        <div class="segmented" role="group" aria-label="Datapunkter i grafene">${chartPointOptions.map(([value, label]) => `
-          <button data-action="chart-points" data-value="${value}" aria-pressed="${settings().chartPoints === value}">${label}</button>`).join('')}
-        </div>
-      </div>
+      ${setting(0, 'Pause', 'Mellom sett og øvelser', settingStepper('rest', 'Lengde', 'min'))}
+      ${setting(1, 'Sett per øvelse', userSettings.freeSetCount ? 'Ta så mange sett du vil, og avslutt øvelsen når du vil.' : 'Øvelsen er ferdig etter dette antallet sett.', `
+        ${choiceControl('setting-choice', 'freeSetCount', userSettings.freeSetCount, [[false, 'Fast antall'], [true, 'Fritt antall']], 'Sett per øvelse')}
+        ${userSettings.freeSetCount ? '' : settingStepper('setCount', 'Antall sett', 'sett')}`)}
+      ${setting(2, 'Ukemål', 'Økter per uke', settingStepper('weeklyGoal', 'Mål', 'økter'))}
+      ${setting(3, 'Lyd', 'Når pausen er over', choiceControl('setting-choice', 'sound', userSettings.sound, ON_OFF, 'Lyd'), 'inline')}
+      ${setting(4, 'Vibrasjon', 'Når pausen er over, og ved trykk', choiceControl('setting-choice', 'vibration', userSettings.vibration, ON_OFF, 'Vibrasjon'), 'inline')}
+      ${setting(5, 'Datapunkter i grafene', 'Per dag legger sammen settene fra samme dag.', choiceControl('setting-choice', 'chartPoints', userSettings.chartPoints, [['session', 'Per økt'], ['day', 'Per dag']], 'Datapunkter i grafene'))}
       <nav class="menu-list">
-        <button class="menu-item" data-action="theme" style="--i:2">
+        <button class="menu-item" data-action="theme" style="--i:6">
           <span class="menu-icon"><svg viewBox="0 0 24 24">${MENU_ICONS.theme}</svg></span>
           <span class="menu-text"><strong>Tema</strong><span>${THEMES[theme].label} er valgt</span></span>
           <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
@@ -1198,20 +1232,29 @@ const actions = {
     location.reload();
   },
   settings: () => navigate('settings'),
-  'rest-step': (target) => {
-    const restSeconds = settings().restSeconds + Number(target.dataset.step);
-    if (restSeconds < REST_LIMITS_SECONDS.min || restSeconds > REST_LIMITS_SECONDS.max) {
-      bumpStepper('rest');
+  'setting-step': (target) => {
+    const { key, min, max, format } = SETTING_STEPPERS[target.dataset.field];
+    const value = settings()[key] + Number(target.dataset.step);
+    if (value < min || value > max) {
+      bumpStepper(target.dataset.field);
       return;
     }
-    updateSettings({ restSeconds });
+    updateSettings({ [key]: value });
     vibrate(8);
-    currentView().querySelector('[data-value="rest"]').textContent = formatClock(restSeconds * 1000);
+    currentView().querySelector(`[data-value="${target.dataset.field}"]`).textContent = format(value);
   },
-  'chart-points': (target) => {
-    updateSettings({ chartPoints: target.dataset.value });
+  'setting-choice': (target) => {
+    updateSettings({ [target.dataset.key]: JSON.parse(target.dataset.value) });
     statisticsOffsets.clear();
     render();
+  },
+  'finish-exercise': () => {
+    const exercise = session.exercise;
+    exercise.phase = 'rate';
+    storeExerciseEntry();
+    editingSetIndex = null;
+    persist();
+    show('phase');
   },
   'switch-user': (target) => navigate('user', { parent: target.dataset.parent ?? 'menu' }),
   'choose-user': (target) => {

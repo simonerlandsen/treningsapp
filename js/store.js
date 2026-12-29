@@ -10,8 +10,19 @@ export const USERS = {
 };
 
 // chartPoints: 'session' draws one point per entry, 'day' one point per day with that day's sets added up.
+// freeSetCount: sets are added until the user ends the exercise, instead of setCount sets.
+// sound and vibration: the alarm when a rest ends; vibration also covers the small taps.
 // theme is filled in when the user is first selected, from the theme the device showed last.
-export const DEFAULT_SETTINGS = { restSeconds: 120, chartPoints: 'session', theme: null };
+export const DEFAULT_SETTINGS = {
+  restSeconds: 120,
+  setCount: SETS_PER_EXERCISE,
+  freeSetCount: false,
+  weeklyGoal: 2,
+  sound: true,
+  vibration: true,
+  chartPoints: 'session',
+  theme: null,
+};
 
 function readJson(key) {
   try {
@@ -163,13 +174,16 @@ export function saveEntry(entry) {
   save();
 }
 
-/** The sets to aim for next time: the stored recommendation, else a repeat of the last session. */
-export function plannedSets(exerciseId) {
+/**
+ * The sets to aim for next time: the stored recommendation, else a repeat of the last session.
+ * setCount null keeps the number of sets from last time.
+ */
+export function plannedSets(exerciseId, setCount = SETS_PER_EXERCISE) {
   const latest = latestEntry(exerciseId);
   const exercise = findExercise(exerciseId);
   const startWeight = exercise?.bodyweight ? 0 : (exercise?.startWeight ?? 20);
   const source = latest?.recommendation?.sets ?? latest?.sets ?? [{ w: startWeight, r: 10 }];
-  return Array.from({ length: SETS_PER_EXERCISE }, (_, index) => ({ ...source[Math.min(index, source.length - 1)] }));
+  return Array.from({ length: setCount ?? source.length }, (_, index) => ({ ...source[Math.min(index, source.length - 1)] }));
 }
 
 export function loadActive() {
