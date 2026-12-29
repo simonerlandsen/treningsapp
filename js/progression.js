@@ -9,15 +9,21 @@ export function totalLoad(sets) {
   return sets.reduce((sum, set) => sum + set.w * set.r, 0);
 }
 
+const totalReps = (sets) => sets.reduce((sum, set) => sum + set.r, 0);
+
+/** What progress is measured in: total load, or total reps for a bodyweight exercise. */
+export const progressValue = (sets, { bodyweight = false } = {}) => (bodyweight ? totalReps(sets) : totalLoad(sets));
+
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 /**
  * Picks the next session's sets: either ±1 rep on every set, or ±5 kg with the reps
  * adjusted so the total load (kg × reps) lands as close as possible to the target.
+ * A bodyweight exercise only moves ±1 rep, with no upper limit.
  */
-export function recommendNext(sets, rating) {
+export function recommendNext(sets, rating, { bodyweight = false } = {}) {
   const targetChange = TARGET_CHANGE_BY_RATING[rating];
-  const load = totalLoad(sets);
+  const load = progressValue(sets, { bodyweight });
   if (!targetChange || load === 0) {
     return { sets: sets.map((set) => ({ ...set })), kind: 'same', targetChange: 0, change: 0 };
   }
@@ -27,13 +33,13 @@ export function recommendNext(sets, rating) {
   const heaviestWeight = Math.max(...sets.map((set) => set.w));
   const candidates = [];
 
-  const repsAtLimit = direction > 0 ? sets.some((set) => set.r >= MAX_REPS) : sets.every((set) => set.r <= 1);
+  const repsAtLimit = direction > 0 ? !bodyweight && sets.some((set) => set.r >= MAX_REPS) : sets.every((set) => set.r <= 1);
   if (!repsAtLimit) {
     candidates.push({ kind: 'reps', sets: sets.map((set) => ({ w: set.w, r: set.r + direction })) });
   }
 
   const nextWeight = heaviestWeight + direction * WEIGHT_STEP;
-  if (nextWeight > 0) {
+  if (!bodyweight && nextWeight > 0) {
     let reps = clamp(Math.round(targetLoad / (sets.length * nextWeight)), MIN_REPS, MAX_REPS);
     // The load must move in the rated direction, even when rounding points the other way.
     const movesInDirection = () => direction * (sets.length * nextWeight * reps - load) > 0;
@@ -46,7 +52,7 @@ export function recommendNext(sets, rating) {
   }
 
   const best = candidates.reduce((closest, candidate) =>
-    Math.abs(totalLoad(candidate.sets) - targetLoad) < Math.abs(totalLoad(closest.sets) - targetLoad) ? candidate : closest,
+    Math.abs(progressValue(candidate.sets, { bodyweight }) - targetLoad) < Math.abs(progressValue(closest.sets, { bodyweight }) - targetLoad) ? candidate : closest,
   );
-  return { ...best, targetChange, change: totalLoad(best.sets) / load - 1 };
+  return { ...best, targetChange, change: progressValue(best.sets, { bodyweight }) / load - 1 };
 }

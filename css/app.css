@@ -705,6 +705,10 @@ button.rest-pill {
   gap: 8px;
 }
 
+.steppers.single {
+  grid-template-columns: 1fr;
+}
+
 .stepper {
   position: relative;
   display: flex;

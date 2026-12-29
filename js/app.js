@@ -3,7 +3,7 @@ import { MUSCLE_NAMES } from './exercises.js';
 import { machineIllustration } from './illustrations.js';
 import { rollNumber } from './motion.js';
 import { PLOT_WIDTH_FRACTION, progressChart } from './progress-chart.js';
-import { recommendNext, totalLoad, WEIGHT_STEP } from './progression.js';
+import { progressValue, recommendNext, totalLoad, WEIGHT_STEP } from './progression.js';
 import {
   SETS_PER_EXERCISE,
   USERS,
@@ -72,7 +72,14 @@ const currentView = () => appElement.querySelector(':scope > .view:not(.leaving)
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+// A set with no weight is a bodyweight set, shown in reps only.
+const hasNoWeight = (sets) => sets.every((set) => set.w === 0);
+
 function formatSets(sets) {
+  if (hasNoWeight(sets)) {
+    if (sets.every((set) => set.r === sets[0].r)) return `${sets[0].r}x${sets.length}`;
+    return sets.map((set) => set.r).join(' + ');
+  }
   if (sets.every((set) => set.w === sets[0].w)) {
     const weight = sets[0].w;
     if (sets.every((set) => set.r === sets[0].r)) return `${weight}kgx${sets[0].r}x${sets.length}`;
@@ -81,7 +88,10 @@ function formatSets(sets) {
   return sets.map((set) => `${set.w}kgx${set.r}`).join(' + ');
 }
 
+const formatSet = (set) => (set.w === 0 ? `${set.r} reps` : `${set.w} kg × ${set.r}`);
+
 function formatSetsShort(sets) {
+  if (hasNoWeight(sets)) return `${sets.map((set) => set.r).join(' · ')} reps`;
   if (sets.every((set) => set.w === sets[0].w)) return `${sets[0].w} kg · ${sets.map((set) => set.r).join(' · ')}`;
   return sets.map((set) => `${set.w}×${set.r}`).join(' · ');
 }
@@ -117,6 +127,7 @@ function formatRecommendation(sets, setsToday) {
   const uniform = sets.every((set) => set.w === sets[0].w && set.r === sets[0].r);
   if (!uniform) return `<span class="uneven-sets">${formatSetsShort(sets)}</span>`;
   const counted = (value, from) => `<span data-count="${value}" data-count-from="${from}">${value}</span>`;
+  if (hasNoWeight(sets)) return `${counted(sets[0].r, setsToday[0].r)}<small>reps</small> <span class="times">×</span> <span>${sets.length}</span>`;
   return `${counted(sets[0].w, setsToday[0].w)}<small>kg</small> <span class="times">×</span> ${counted(sets[0].r, setsToday[0].r)} <span class="times">×</span> <span>${sets.length}</span>`;
 }
 
@@ -131,6 +142,8 @@ const formatPercent = (fraction) => {
 };
 
 const muscleList = (names) => names.map((name) => MUSCLE_NAMES[name]).join(' · ');
+
+const isBodyweight = (exerciseId) => Boolean(findExercise(exerciseId)?.bodyweight);
 
 // ---------- Derived data ----------
 
@@ -274,7 +287,7 @@ function rate(value, faceButton) {
   faceButton.closest('.faces').classList.add('has-choice');
   const exercise = session.exercise;
   exercise.rating = value;
-  exercise.recommendation = recommendNext(exercise.sets, value);
+  exercise.recommendation = recommendNext(exercise.sets, value, { bodyweight: isBodyweight(exercise.exerciseId) });
   exercise.phase = 'result';
   storeExerciseEntry();
   vibrate(value >= 4 ? [30, 60, 30] : 30);
@@ -470,7 +483,7 @@ function machineCard(exercise, index, { action, doneToday = false, showTarget = 
         <h3>${escapeHtml(exercise.name)}</h3>
         <p class="machine-last">${latest ? formatSetsShort(latest.sets) : 'Ny'}</p>
         <p class="muted">${latest ? daysAgo(latest.date) : muscleList(exercise.primary)}</p>
-        ${showTarget && next && next.kind !== 'same' && !doneToday ? `<span class="tag">Mål: ${next.sets[0].w} kg × ${next.sets[0].r}</span>` : ''}
+        ${showTarget && next && next.kind !== 'same' && !doneToday ? `<span class="tag">Mål: ${formatSet(next.sets[0])}</span>` : ''}
         ${doneToday ? '<span class="tag done-tag">✓ Ferdig i dag</span>' : ''}
       </div>
     </button>`;
@@ -509,15 +522,15 @@ function doneSetChips(exercise) {
   return `<div class="done-sets">${exercise.sets.map((set, index) => `
     <button class="set-chip ${editingSetIndex === index ? 'editing' : ''}" data-action="edit-set" data-index="${index}" style="--i:${index}">
       <span class="set-chip-label">Sett ${index + 1}</span>
-      <span class="set-chip-value">${set.w} kg × ${set.r}</span>
+      <span class="set-chip-value">${formatSet(set)}</span>
       <svg viewBox="0 0 24 24" class="pencil"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>
     </button>`).join('')}
   </div>
   ${editingSetIndex !== null ? `
     <div class="edit-panel" data-edit-index="${editingSetIndex}">
       <span class="edit-title">Endre sett ${editingSetIndex + 1}</span>
-      <div class="steppers">
-        ${stepper('edit-w', 'Vekt', exercise.sets[editingSetIndex].w, 'kg', WEIGHT_STEP)}
+      <div class="steppers ${isBodyweight(exercise.exerciseId) ? 'single' : ''}">
+        ${isBodyweight(exercise.exerciseId) ? '' : stepper('edit-w', 'Vekt', exercise.sets[editingSetIndex].w, 'kg', WEIGHT_STEP)}
         ${stepper('edit-r', 'Reps', exercise.sets[editingSetIndex].r, 'reps', 1)}
       </div>
       <button class="button secondary wide" data-action="close-edit">Lagre</button>
@@ -591,12 +604,14 @@ function renderExercise() {
 
   if (exercise.phase === 'result') {
     const recommendation = exercise.recommendation;
-    const loadToday = totalLoad(exercise.sets);
-    const loadNext = totalLoad(recommendation.sets);
+    const bodyweight = Boolean(definition.bodyweight);
+    const measure = (sets) => progressValue(sets, { bodyweight });
+    const loadToday = measure(exercise.sets);
+    const loadNext = measure(recommendation.sets);
     const previousEntry = entriesFor(exercise.exerciseId)
       .filter((entry) => entry.id !== exercise.entryId)
       .reduce((latest, entry) => (!latest || entry.date > latest.date ? entry : latest), null);
-    const loadBefore = previousEntry ? totalLoad(previousEntry.sets) : null;
+    const loadBefore = previousEntry ? measure(previousEntry.sets) : null;
     const maxLoad = Math.max(loadToday, loadNext, loadBefore ?? 0);
     const rows = [
       ...(loadBefore !== null ? [['Forrige', loadBefore, 'before']] : []),
@@ -606,8 +621,11 @@ function renderExercise() {
     const bar = ([label, value, className], index) => `
       <div class="load-row"><span>${label}</span>
         <div class="load-track"><div class="load-fill ${className}" style="--fill:${(value / maxLoad).toFixed(4)}; --i:${index}"></div></div>
-        <strong><span data-count="${Math.round(value)}">${Math.round(value).toLocaleString('nb-NO')}</span> kg</strong></div>`;
-    const explanation = {
+        <strong><span data-count="${Math.round(value)}">${Math.round(value).toLocaleString('nb-NO')}</span> ${bodyweight ? 'reps' : 'kg'}</strong></div>`;
+    const explanation = bodyweight ? {
+      reps: `${recommendation.targetChange > 0 ? '1 rep mer' : '1 rep mindre'} per sett.`,
+      same: 'Hold samme antall reps til det kjennes bra.',
+    }[recommendation.kind] : {
       weight: `${recommendation.targetChange > 0 ? '+' : '−'}${WEIGHT_STEP} kg ga nærmest målet på ${formatPercent(recommendation.targetChange)} total belastning.`,
       reps: `${recommendation.targetChange > 0 ? '1 rep mer' : '1 rep mindre'} per sett ga nærmest målet på ${formatPercent(recommendation.targetChange)} total belastning.`,
       same: 'Hold samme vekt og reps til det kjennes bra.',
@@ -619,7 +637,7 @@ function renderExercise() {
           <div class="recommendation ${recommendation.kind}">
             <span class="eyebrow">Neste gang</span>
             <div class="recommendation-main">${formatRecommendation(recommendation.sets, exercise.sets)}</div>
-            ${changeChip(recommendation.change, ' total belastning')}
+            ${changeChip(recommendation.change, bodyweight ? ' reps' : ' total belastning')}
             <p class="muted">${explanation}</p>
           </div>
           <div class="loads">${rows.map(bar).join('')}</div>
@@ -634,14 +652,14 @@ function renderExercise() {
 
   const setIndex = exercise.sets.length;
   const planned = exercise.plan[setIndex];
-  const target = previous?.recommendation && previous.recommendation.kind !== 'same' ? `<b>Mål: ${planned.w} kg × ${planned.r}</b>` : 'Som forrige gang';
+  const target = previous?.recommendation && previous.recommendation.kind !== 'same' ? `<b>Mål: ${formatSet(planned)}</b>` : 'Som forrige gang';
   return `${header}
     <section class="exercise set-phase">
       ${figureStage('', definition)}
       <div class="exercise-controls">
         <div class="set-progress">${setDots(exercise)}<span class="set-label">Sett <b>${setIndex + 1}</b> av ${SETS_PER_EXERCISE}</span></div>
-        <div class="steppers">
-          ${stepper('w', 'Vekt', exercise.draft.w, 'kg', WEIGHT_STEP)}
+        <div class="steppers ${definition.bodyweight ? 'single' : ''}">
+          ${definition.bodyweight ? '' : stepper('w', 'Vekt', exercise.draft.w, 'kg', WEIGHT_STEP)}
           ${stepper('r', 'Reps', exercise.draft.r, 'reps', 1)}
         </div>
         <p class="hint">${target}${previous ? ` · Sist: ${formatSetsShort(previous.sets)}` : ''}</p>
@@ -663,12 +681,13 @@ function sortedHistory(exerciseId) {
   return entriesFor(exerciseId).slice().sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Change in total load from the second-newest to the newest of the entries. */
-function historyChangeChip(entries) {
+/** Change in total load, or total reps, from the second-newest to the newest of the entries. */
+function historyChangeChip(exerciseId, entries) {
   const latest = entries.at(-1);
   const previous = entries.at(-2);
   if (!previous) return '<span class="change-chip">Første gang</span>';
-  return changeChip(totalLoad(latest.sets) / totalLoad(previous.sets) - 1);
+  const bodyweight = isBodyweight(exerciseId);
+  return changeChip(progressValue(latest.sets, { bodyweight }) / progressValue(previous.sets, { bodyweight }) - 1);
 }
 
 function progressCardHeader(exerciseId, entries, setsLabel) {
@@ -678,7 +697,7 @@ function progressCardHeader(exerciseId, entries, setsLabel) {
         <h3>${escapeHtml(findExercise(exerciseId)?.name ?? exerciseId)}</h3>
         <p class="muted">${setsLabel}: <span class="no-wrap">${formatSetsShort(entries.at(-1).sets)}</span></p>
       </div>
-      ${historyChangeChip(entries)}
+      ${historyChangeChip(exerciseId, entries)}
     </header>`;
 }
 
@@ -686,6 +705,8 @@ function renderSummary() {
   const entries = todaysEntries();
   const setCount = entries.reduce((sum, entry) => sum + entry.sets.length, 0);
   const loadToday = entries.reduce((sum, entry) => sum + totalLoad(entry.sets), 0);
+  // A day with only bodyweight exercises lifted no kg, so it counts reps.
+  const repsToday = entries.reduce((sum, entry) => sum + progressValue(entry.sets, { bodyweight: true }), 0);
   const weekday = currentDate().toLocaleDateString('nb-NO', { weekday: 'long' });
 
   const cards = entries.map((entry, index) => {
@@ -694,7 +715,7 @@ function renderSummary() {
     return `
       <article class="progress-card" style="--delay:${delay}s; --i:${index}">
         ${progressCardHeader(entry.exerciseId, history, 'I dag')}
-        ${progressChart(history, { delaySeconds: delay + 0.2, today: todayString() })}
+        ${progressChart(history, { delaySeconds: delay + 0.2, today: todayString(), bodyweight: isBodyweight(entry.exerciseId) })}
       </article>`;
   });
 
@@ -704,7 +725,9 @@ function renderSummary() {
       <div class="summary-stats">
         <div class="stat" style="--i:0"><strong data-count="${entries.length}">${entries.length}</strong><span>øvelser</span></div>
         <div class="stat" style="--i:1"><strong data-count="${setCount}">${setCount}</strong><span>sett</span></div>
-        <div class="stat" style="--i:2"><strong data-count="${Math.round(loadToday)}">${Math.round(loadToday).toLocaleString('nb-NO')}</strong><span>kg løftet totalt</span></div>
+        ${loadToday || !repsToday
+          ? `<div class="stat" style="--i:2"><strong data-count="${Math.round(loadToday)}">${Math.round(loadToday).toLocaleString('nb-NO')}</strong><span>kg løftet totalt</span></div>`
+          : `<div class="stat" style="--i:2"><strong data-count="${repsToday}">${repsToday.toLocaleString('nb-NO')}</strong><span>reps totalt</span></div>`}
       </div>
       ${cards.join('')}
       <button class="button primary wide" data-action="home">Til start</button>
@@ -734,7 +757,7 @@ function statisticsCardContent(exerciseId, { animate, delaySeconds = 0 }) {
   return `
     ${progressCardHeader(exerciseId, entries, 'Siste i utvalget')}
     <div class="pan-area" data-pan-exercise="${exerciseId}">
-      ${progressChart(entries, { delaySeconds, animate, today: todayString(), scaleEntries: history })}
+      ${progressChart(entries, { delaySeconds, animate, today: todayString(), scaleEntries: history, bodyweight: isBodyweight(exerciseId) })}
     </div>
     <div class="window-range">
       <div class="window-track"><div class="window-thumb" style="left:${thumbLeft}%;width:${thumbWidth}%"></div></div>
@@ -834,7 +857,7 @@ function showChartTooltip(target) {
   for (const line of appElement.querySelectorAll('.chart-crosshair')) line.setAttribute('hidden', '');
   if (alreadyOpen) return;
   tooltip.dataset.index = target.dataset.index;
-  tooltip.innerHTML = `<strong>${point.date}</strong><span>${formatSetsShort(point.sets)}</span><span>${point.load.toLocaleString('nb-NO')} kg totalt</span>`;
+  tooltip.innerHTML = `<strong>${point.date}</strong><span>${formatSetsShort(point.sets)}</span><span>${point.load.toLocaleString('nb-NO')} ${point.unit} totalt</span>`;
   tooltip.style.left = `${point.x * 100}%`;
   tooltip.style.top = `${point.y * 100}%`;
   tooltip.classList.toggle('flip', point.x > 0.6);
@@ -1037,7 +1060,7 @@ function updateValues(direction = 0) {
     rollNumber(element, values[element.dataset.value], direction, activeTheme.rollOptions);
   }
   currentView().querySelectorAll('.set-chip').forEach((chip, index) => {
-    chip.querySelector('.set-chip-value').textContent = `${exercise.sets[index].w} kg × ${exercise.sets[index].r}`;
+    chip.querySelector('.set-chip-value').textContent = formatSet(exercise.sets[index]);
   });
 }
 
@@ -1060,7 +1083,7 @@ function step(field, amount) {
       exercise.draft = draftForSet(exercise, exercise.sets.length);
     }
     if (exercise.entryId) {
-      if (exercise.rating) exercise.recommendation = recommendNext(exercise.sets, exercise.rating);
+      if (exercise.rating) exercise.recommendation = recommendNext(exercise.sets, exercise.rating, { bodyweight: isBodyweight(exercise.exerciseId) });
       storeExerciseEntry();
     }
   }

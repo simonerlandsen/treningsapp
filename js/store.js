@@ -162,7 +162,9 @@ export function saveEntry(entry) {
 /** The sets to aim for next time: the stored recommendation, else a repeat of the last session. */
 export function plannedSets(exerciseId) {
   const latest = latestEntry(exerciseId);
-  const source = latest?.recommendation?.sets ?? latest?.sets ?? [{ w: 20, r: 10 }];
+  const exercise = findExercise(exerciseId);
+  const startWeight = exercise?.bodyweight ? 0 : (exercise?.startWeight ?? 20);
+  const source = latest?.recommendation?.sets ?? latest?.sets ?? [{ w: startWeight, r: 10 }];
   return Array.from({ length: SETS_PER_EXERCISE }, (_, index) => ({ ...source[Math.min(index, source.length - 1)] }));
 }
 

@@ -1,4 +1,4 @@
-const CACHE = 'treningsapp-v13';
+const CACHE = 'treningsapp-v14';
 const NETWORK_TIMEOUT_MS = 3000;
 const FILES = [
   './',
@@ -63,6 +63,20 @@ const FILES = [
   'img/machines/leg-extension-end.svg',
   'img/machines/leg-curl-start.svg',
   'img/machines/leg-curl-end.svg',
+  'img/machines/sit-up-start.svg',
+  'img/machines/sit-up-end.svg',
+  'img/machines/push-up-start.svg',
+  'img/machines/push-up-end.svg',
+  'img/machines/pull-up-start.svg',
+  'img/machines/pull-up-end.svg',
+  'img/machines/chin-up-start.svg',
+  'img/machines/chin-up-end.svg',
+  'img/machines/assisted-pull-up-start.svg',
+  'img/machines/assisted-pull-up-end.svg',
+  'img/machines/assisted-chin-up-start.svg',
+  'img/machines/assisted-chin-up-end.svg',
+  'img/machines/dumbbell-curl-start.svg',
+  'img/machines/dumbbell-curl-end.svg',
   'vendor/three/three.module.min.js',
   'vendor/three/addons/loaders/GLTFLoader.js',
   'vendor/three/addons/postprocessing/EffectComposer.js',
