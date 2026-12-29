@@ -354,6 +354,18 @@ button.rest-pill {
 .home-bar {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-user {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 650;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .start-zone {
@@ -1698,6 +1710,42 @@ dialog input[type='date'] {
 .theme-option[aria-pressed='true'] .theme-check {
   border-color: var(--accent);
   background: radial-gradient(circle, var(--accent) 45%, transparent 50%);
+}
+
+/* ---------- User chooser ---------- */
+
+.user-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.user-screen.first {
+  width: 100%;
+  max-width: 480px;
+  min-height: calc(100dvh - var(--banner-height, 0px) - var(--safe-top) - var(--safe-bottom) - 24px);
+  margin: 0 auto;
+  justify-content: center;
+}
+
+.user-heading h1 {
+  font-size: 2rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.user-heading p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.user-initial {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.user-option[aria-current='true'] {
+  border-color: var(--accent);
 }
 
 /* ---------- Machine details ---------- */

@@ -1,9 +1,13 @@
 import { SEED_ENTRIES } from './seed.js';
 import { BUILT_IN_EXERCISES } from './exercises.js';
 
-const DATA_KEY = 'treningsapp.data.v1';
-const ACTIVE_KEY = 'treningsapp.active.v1';
 export const SETS_PER_EXERCISE = 3;
+
+// Each user has their own log and active session. Simon's keys have no user suffix, so data stored before users existed stays his.
+export const USERS = {
+  simon: { label: 'Simon', dataKey: 'treningsapp.data.v1', activeKey: 'treningsapp.active.v1', seeded: true },
+  isak: { label: 'Isak', dataKey: 'treningsapp.data.isak.v1', activeKey: 'treningsapp.active.isak.v1' },
+};
 
 function readJson(key) {
   try {
@@ -37,17 +41,51 @@ function writeJson(key, value) {
   }
 }
 
-let data = readJson(DATA_KEY);
-if (!data) {
-  data = {
-    entries: SEED_ENTRIES.map((entry, index) => ({ id: `seed-${index}`, ...entry })),
+function initialData(userId) {
+  return {
+    entries: USERS[userId].seeded ? SEED_ENTRIES.map((entry, index) => ({ id: `seed-${index}`, ...entry })) : [],
     customExercises: [],
   };
-  writeJson(DATA_KEY, data);
+}
+
+/** The stored log of a user, without making it the current user. */
+export function readUserData(userId) {
+  return readJson(USERS[userId].dataKey) ?? initialData(userId);
+}
+
+let userId = null;
+let data = null;
+
+export const currentUser = () => userId;
+
+// The user chosen since the app was opened. sessionStorage survives a reload, but not closing the app.
+const SESSION_USER_KEY = 'treningsapp.user.v1';
+
+export function sessionUser() {
+  try {
+    const stored = sessionStorage.getItem(SESSION_USER_KEY);
+    return stored in USERS ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function selectUser(nextUserId) {
+  userId = nextUserId;
+  try {
+    sessionStorage.setItem(SESSION_USER_KEY, userId);
+  } catch {
+    // Blocked storage: the user is asked again after a reload.
+  }
+  data = readJson(USERS[userId].dataKey);
+  if (!data) {
+    data = initialData(userId);
+    save();
+  }
 }
 navigator.storage?.persist?.();
 
-const save = () => writeJson(DATA_KEY, data);
+const save = () => writeJson(USERS[userId].dataKey, data);
 
 export function localDateTimeString(date = currentDate()) {
   const offsetMs = date.getTimezoneOffset() * 60000;
@@ -103,9 +141,12 @@ export function plannedSets(exerciseId) {
 }
 
 export function loadActive() {
-  return readJson(ACTIVE_KEY);
+  return readJson(USERS[userId].activeKey);
 }
 
 export function saveActive(active) {
-  writeJson(ACTIVE_KEY, active);
+  writeJson(USERS[userId].activeKey, active);
 }
+
+/** Whether the user has an exercise in progress. */
+export const hasActiveExercise = (checkedUserId) => Boolean(readJson(USERS[checkedUserId].activeKey)?.exercise);

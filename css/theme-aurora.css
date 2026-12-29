@@ -156,7 +156,7 @@
 
   /* Glass: a frosted fill, a soft inner light and a gradient edge drawn by ::before. */
 
-  :where(.icon-button, .stats, .summary-stats .stat, .machine-card, .stepper, .set-chip, .edit-panel, .recommendation,
+  :where(.icon-button, .home-user, .stats, .summary-stats .stat, .machine-card, .stepper, .set-chip, .edit-panel, .recommendation,
     .loads, .progress-card, .menu-item, .theme-option, .export-card, .button.secondary, .rest-pill, .segmented, dialog) {
     position: relative;
     border: 0;
@@ -180,7 +180,7 @@
   }
 
   /* Press: tappable things sink with a spring and light up where the finger lands. */
-  :where(.button, .done-button, .icon-button, .step-button, .machine-card, .set-chip, .menu-item, .theme-option, .stats,
+  :where(.button, .done-button, .icon-button, .home-user, .step-button, .machine-card, .set-chip, .menu-item, .theme-option, .stats,
     .segmented button, button.rest-pill, #test-banner button) {
     position: relative;
     overflow: hidden;
@@ -213,7 +213,7 @@
   .view.is-entering :where(.stats, .start-zone, .home-figure, .stat, .machine-card, .set-progress, .steppers, .hint,
     .exercise-controls > .done-button, .rest-side > *, .center-title, .face, .exercise-controls > .done-sets,
     .recommendation, .loads, .exercise-controls > .actions, .statistics-controls, .progress-card, .summary > .button,
-    .menu-item, .theme-option, .export-card, .machine-detail > .body-stage, .empty-history) {
+    .menu-item, .theme-option, .user-heading, .export-card, .machine-detail > .body-stage, .empty-history) {
     animation: aurora-rise 720ms var(--ease-spring) backwards;
     animation-delay: calc(var(--enter-delay, 0ms) + 90ms + (var(--rise, 0) + var(--i, 0)) * var(--stagger));
   }
@@ -1567,6 +1567,22 @@
     width: 26px;
     height: 26px;
     border: 1.5px solid rgba(228, 233, 255, 0.3);
+  }
+
+  .home-user {
+    padding: 0 18px;
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .user-initial {
+    font-size: 1.375rem;
+    font-weight: 700;
+  }
+
+  .user-option[aria-current='true'] {
+    --glass-edge: linear-gradient(150deg, rgba(127, 247, 218, 0.7), rgba(255, 255, 255, 0.06) 40%, rgba(167, 123, 255, 0.55));
+    box-shadow: var(--glass-shadow), 0 0 28px -10px rgba(76, 242, 201, 0.6);
   }
 
   .theme-option[aria-pressed='true'] {

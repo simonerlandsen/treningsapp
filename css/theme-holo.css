@@ -141,7 +141,7 @@
   }
 
   :is(.stat, .machine-card, .stepper, .set-chip, .edit-panel, .recommendation, .loads, .progress-card,
-    .menu-item, .theme-option, .export-card, .icon-button, .button.secondary, .body-stage, .home-figure,
+    .menu-item, .theme-option, .export-card, .icon-button, .home-user, .button.secondary, .body-stage, .home-figure,
     .face-icon, dialog)::after {
     --bracket-line: linear-gradient(var(--bracket-color, var(--cyan)), var(--bracket-color, var(--cyan)));
     content: '';
@@ -385,12 +385,13 @@
 
   .home-bar {
     display: grid;
-    grid-template-columns: 44px 1fr 44px;
+    grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr);
     align-items: center;
     min-height: 60px;
 
     &::after {
       content: 'TRENING ● KLAR';
+      grid-row: 1;
       grid-column: 2;
       justify-self: center;
       padding-left: 0.32em;
@@ -401,6 +402,37 @@
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
+    }
+  }
+
+  .home-user {
+    --bracket: 6px;
+    grid-row: 1;
+    grid-column: 3;
+    justify-self: end;
+    position: relative;
+    isolation: isolate;
+    padding: 0 14px 0 calc(14px + 0.2em);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--cyan);
+    font: 500 0.75rem / 1 var(--font-numeric);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    transition: transform 140ms var(--ease-out);
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border: 1px solid var(--cyan-faint);
+      background: var(--cyan-ghost);
+    }
+
+    &.is-pressed {
+      transform: scale(0.96);
     }
   }
 
@@ -1682,6 +1714,13 @@
     border: 1px solid var(--cyan-line);
   }
 
+  .user-initial {
+    border: 1px solid var(--cyan-line);
+    font: 600 1.25rem / 1 var(--font-ui);
+    text-shadow: 0 0 10px rgba(56, 246, 255, 0.6);
+  }
+
+  .user-option[aria-current='true'],
   .theme-option[aria-pressed='true'] {
     &::before {
       border-color: var(--cyan-line);

@@ -6,20 +6,26 @@ import { PLOT_WIDTH_FRACTION, progressChart } from './progress-chart.js';
 import { recommendNext, totalLoad, WEIGHT_STEP } from './progression.js';
 import {
   SETS_PER_EXERCISE,
+  USERS,
   addCustomExercise,
   allEntries,
   allExercises,
   currentDate,
+  currentUser,
   entriesFor,
   findEntry,
   findExercise,
+  hasActiveExercise,
   isTestMode,
   latestEntry,
   loadActive,
   localDateTimeString,
   plannedSets,
+  readUserData,
   saveActive,
   saveEntry,
+  selectUser,
+  sessionUser,
   startTestMode,
   todayString,
 } from './store.js';
@@ -43,9 +49,15 @@ const appElement = document.getElementById('app');
 const body = createBodyView(THEMES[theme].body);
 activeTheme.mount();
 
-// Persisted so a reload or a killed app does not lose sets or the rest timer.
-const session = loadActive() ?? { exercise: null, restEndsAt: null };
-let screen = session.exercise ? 'exercise' : 'home';
+// Persisted per user so a reload or a killed app does not lose sets or the rest timer.
+let session = { exercise: null, restEndsAt: null };
+// The user chooser opens first, unless a user was chosen before a reload.
+let screen = 'user';
+if (sessionUser()) {
+  selectUser(sessionUser());
+  session = loadActive() ?? session;
+  screen = session.exercise ? 'exercise' : 'home';
+}
 let editingSetIndex = null;
 // The machine shown on the machine screen, chosen from the menu's machine list.
 let selectedMachineId = null;
@@ -373,7 +385,7 @@ function goBack() {
 history.replaceState({ root: true }, '');
 history.pushState({ app: true }, '');
 window.addEventListener('popstate', () => {
-  if (screen === 'home') {
+  if (screen === 'home' || (screen === 'user' && !parentByScreen.user)) {
     history.back();
     return;
   }
@@ -422,6 +434,7 @@ function renderHome() {
           <button class="icon-button" data-action="menu" aria-label="Meny">
             <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           </button>
+          <button class="home-user" data-action="switch-user" data-parent="home" aria-label="Bytt bruker, ${escapeHtml(USERS[currentUser()].label)} er valgt">${escapeHtml(USERS[currentUser()].label)}</button>
         </div>
         <div class="stats" data-action="home-statistics" role="button" aria-label="Vis statistikk">
           <div class="stat" style="--i:0">
@@ -836,6 +849,7 @@ const MENU_ICONS = {
   statistics: '<path d="M4 19h16M5 15l4-5 4 3 6-7"/>',
   export: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   testMode: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   theme: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
 };
 
@@ -845,6 +859,7 @@ function renderMenu() {
     { action: 'statistics', icon: MENU_ICONS.statistics, title: 'Statistikk', description: 'Progresjon for alle apparater' },
     { action: 'export', icon: MENU_ICONS.export, title: 'Eksporter til logg', description: 'Kopier økter til log.md' },
     { action: 'theme', icon: MENU_ICONS.theme, title: 'Tema', description: `${THEMES[theme].label} er valgt` },
+    { action: 'switch-user', icon: MENU_ICONS.user, title: 'Bytt bruker', description: `${USERS[currentUser()].label} er valgt` },
     ...(isTestMode() ? [] : [{ action: 'test-mode', icon: MENU_ICONS.testMode, title: 'Testmodus', description: 'Prøv en økt uten å lagre' }]),
   ];
   return `
@@ -868,6 +883,32 @@ function renderTheme() {
   return `
     ${topbar('Tema')}
     <section class="menu-list">${options}</section>`;
+}
+
+function userStatus(userId) {
+  if (hasActiveExercise(userId)) return 'Økt pågår';
+  const entries = userId === currentUser() ? allEntries() : readUserData(userId).entries;
+  const lastDate = entries.reduce((latest, entry) => (entry.date > latest ? entry.date : latest), '');
+  if (!lastDate) return 'Ingen økter ennå';
+  const day = formatRecentDay(lastDate);
+  return `Siste økt ${day.startsWith('I ') ? day.toLowerCase() : day}`;
+}
+
+// Opens first, and again from the menu or the name on home.
+function renderUser() {
+  const switching = Boolean(parentByScreen.user);
+  const options = Object.entries(USERS).map(([userId, user], index) => `
+    <button class="menu-item user-option" data-action="choose-user" data-user-id="${userId}" aria-current="${userId === currentUser()}" style="--i:${index + 1}">
+      <span class="menu-icon user-initial" aria-hidden="true">${escapeHtml(user.label[0])}</span>
+      <span class="menu-text"><strong>${escapeHtml(user.label)}</strong><span>${userId === currentUser() ? 'Valgt · ' : ''}${userStatus(userId)}</span></span>
+      <svg class="menu-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+    </button>`).join('');
+  return `
+    ${switching ? topbar('Bytt bruker', 'Hver bruker har sin egen logg') : ''}
+    <section class="user-screen ${switching ? '' : 'first'}">
+      ${switching ? '' : '<header class="user-heading" style="--i:0"><h1>Hvem trener?</h1><p>Hver bruker har sin egen logg.</p></header>'}
+      <nav class="menu-list">${options}</nav>
+    </section>`;
 }
 
 function renderMachines() {
@@ -943,6 +984,7 @@ function render({ entering = false, kind = 'none' } = {}) {
     machines: renderMachines,
     machine: renderMachine,
     theme: renderTheme,
+    user: renderUser,
   };
   if (screen === 'exercise' && !session.exercise) screen = 'list';
   appElement.className = `screen-${screen}`;
@@ -1063,6 +1105,17 @@ const actions = {
     if (name === theme) return;
     saveTheme(name);
     location.reload();
+  },
+  'switch-user': (target) => navigate('user', { parent: target.dataset.parent ?? 'menu' }),
+  'choose-user': (target) => {
+    const userId = target.dataset.userId;
+    if (userId !== currentUser()) {
+      selectUser(userId);
+      session = loadActive() ?? { exercise: null, restEndsAt: null };
+      editingSetIndex = null;
+      statisticsOffsets.clear();
+    }
+    navigate(session.exercise ? 'exercise' : 'home', { kind: parentByScreen.user ? 'back' : 'forward' });
   },
   machine: (target) => {
     selectedMachineId = target.dataset.id;
